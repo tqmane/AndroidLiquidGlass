@@ -4,6 +4,12 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlin.math.roundToInt
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.runtime.Stable
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.geometry.Offset
@@ -116,6 +122,48 @@ enum class CheckmarkPlacement {
     Gutter,
 }
 
+/** How a [MenuEntry.Submenu] opens. */
+enum class SubmenuPresentation {
+    /**
+     * iPhone: the submenu panel grows down from the row that opened it, over its parent, which shrinks and fades
+     * but keeps its top in view.
+     */
+    Stacked,
+
+    /** iPad: the submenu opens as its own panel beside the parent, level with the opening row, which stays highlighted. */
+    Cascade,
+
+    /** [Cascade] in a window at least 600 dp wide, [Stacked] otherwise. */
+    Automatic,
+}
+
+@Composable
+internal fun SubmenuPresentation.resolve(): SubmenuPresentation {
+    if (this != SubmenuPresentation.Automatic) return this
+    val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    return if (width >= 600.dp) SubmenuPresentation.Cascade else SubmenuPresentation.Stacked
+}
+
+/** Open submenus of one menu, outermost first, and where their rows and panels are. */
+@Stable
+internal class SubmenuStack {
+    val levels = mutableStateListOf<MenuEntry.Submenu>()
+    val rows = HashMap<MenuEntry.Submenu, LayoutCoordinates>()
+    val appear = HashMap<MenuEntry.Submenu, Animatable<Float, AnimationVector1D>>()
+    var base: LayoutCoordinates? = null
+
+    /** Opens [sub] from a row of level [level] (0 is the root), closing what was open past it; reopening closes it. */
+    fun open(level: Int, sub: MenuEntry.Submenu) {
+        val same = levels.getOrNull(level)?.title == sub.title
+        closeFrom(level)
+        if (!same) levels.add(sub)
+    }
+
+    fun closeFrom(level: Int) {
+        while (levels.size > level) levels.removeAt(levels.lastIndex)
+    }
+}
+
 /** Icons for checked rows, submenu links, and the submenu's return row. */
 @Immutable
 data class LiquidMenuIcons(
@@ -141,7 +189,7 @@ fun BoxScope.LiquidGlassPopup(
     dim: Boolean = false,
     paneTitle: String = "Menu",
     content: @Composable ColumnScope.(panelBackdrop: Backdrop) -> Unit,
-) = LiquidGlassPopupFrame(visible, onDismissRequest, backdrop, alignment, modifier, offset, transformOrigin, cornerRadius, dim, paneTitle, true, content)
+) = LiquidGlassPopupFrame(visible, onDismissRequest, backdrop, alignment, modifier, offset, transformOrigin, cornerRadius, dim, paneTitle, true, content = content)
 
 /** [LiquidGlassPopup] whose panel glass is drawn by [content] itself when [glass] is false (stacked menus). */
 @Composable
@@ -157,6 +205,7 @@ internal fun BoxScope.LiquidGlassPopupFrame(
     dim: Boolean,
     paneTitle: String,
     glass: Boolean,
+    overlay: (@Composable BoxScope.(progress: () -> Float) -> Unit)? = null,
     content: @Composable ColumnScope.(panelBackdrop: Backdrop) -> Unit,
 ) {
     BackHandler(visible) { onDismissRequest() }
@@ -206,6 +255,7 @@ internal fun BoxScope.LiquidGlassPopupFrame(
                     else Modifier
                 )
         ) { content(panelBackdrop) }
+        overlay?.invoke(this) { progress.value }
     }
 }
 
@@ -224,7 +274,11 @@ fun BoxScope.LiquidMenu(
     header: String? = null,
     icons: LiquidMenuIcons = LiquidMenuIcons(),
     checkmarkPlacement: CheckmarkPlacement = CheckmarkPlacement.Icon,
+    submenuPresentation: SubmenuPresentation = SubmenuPresentation.Automatic,
 ) {
+    val cascade = submenuPresentation.resolve() == SubmenuPresentation.Cascade
+    val submenus = remember { SubmenuStack() }
+    LaunchedEffect(expanded) { if (expanded) submenus.closeFrom(0) }
     LiquidGlassPopupFrame(
         visible = expanded,
         onDismissRequest = onDismissRequest,
@@ -237,15 +291,19 @@ fun BoxScope.LiquidMenu(
         dim = false,
         paneTitle = "Menu",
         glass = false,
+        overlay = if (cascade) { progress ->
+            CascadeSubmenus(submenus, onDismissRequest, icons, checkmarkPlacement, backdrop, 26.dp, width, progress)
+        } else null,
     ) {
-        StackedMenuContent(entries, header, onDismissRequest, icons, checkmarkPlacement, backdrop, 26.dp)
+        StackedMenuContent(entries, header, onDismissRequest, icons, checkmarkPlacement, backdrop, 26.dp, submenus, cascade)
     }
 }
 
 /**
- * Menu rows in their own Liquid Glass panel, with iOS 26 submenus: a submenu opens as another panel of the same
- * glass and full width over the row that opened it, headed by that row; the parent stays behind, shrunk slightly
- * and faded, so the submenu stands just outside it. A tap on the parent (or the header row) closes it.
+ * Menu rows in their own Liquid Glass panel, with iOS 26 submenus. Stacked (iPhone): a submenu opens as another
+ * panel of the same glass and full width, headed by the row that opened it and growing down from there; the parent
+ * stays behind, shrunk slightly and faded, with at least its top [StackedSubmenuPeek] in view. A tap on the parent
+ * (or the header row) closes it. With [cascade] only the root level is drawn here and [CascadeSubmenus] draws the rest.
  */
 @Composable
 internal fun StackedMenuContent(
@@ -256,27 +314,42 @@ internal fun StackedMenuContent(
     checkmarkPlacement: CheckmarkPlacement,
     backdrop: Backdrop,
     cornerRadius: Dp,
+    submenus: SubmenuStack = remember { SubmenuStack() },
+    cascade: Boolean = false,
 ) {
-    val stack = remember { mutableStateListOf<MenuEntry.Submenu>() }
+    val stack = submenus.levels
+    val rows = submenus.rows
+    BackHandler(stack.isNotEmpty()) { submenus.closeFrom(stack.lastIndex) }
+    val rowModifier: (MenuEntry.Submenu) -> Modifier = { sub -> Modifier.onGloballyPositioned { rows[sub] = it } }
+    if (cascade) {
+        MenuLevel(false, {}, backdrop, cornerRadius, Modifier.onGloballyPositioned { submenus.base = it }) {
+            if (header != null) MenuSectionTitle(header)
+            MenuEntries(
+                entries, onDismissRequest, icons, checkmarkPlacement, sectionAfterHeader = header != null, rowModifier,
+                onOpenSubmenu = { submenus.open(0, it) }, highlightedSubmenu = stack.firstOrNull()
+            )
+        }
+        return
+    }
     val tops = remember { mutableStateMapOf<MenuEntry.Submenu, Float>() }
-    val rows = remember { HashMap<MenuEntry.Submenu, LayoutCoordinates>() }
     var container by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val open: (MenuEntry.Submenu) -> Unit = { sub ->
         val c = container
         val r = rows[sub]
         tops[sub] = if (c != null && r != null && c.isAttached && r.isAttached) c.localPositionOf(r, Offset.Zero).y else 0f
-        stack.add(sub)
+        submenus.open(stack.size, sub)
     }
-    val rowModifier: (MenuEntry.Submenu) -> Modifier = { sub -> Modifier.onGloballyPositioned { rows[sub] = it } }
     Layout(
         content = {
-            MenuLevel(stack.isNotEmpty(), { stack.removeAt(stack.lastIndex) }, backdrop, cornerRadius) {
+            MenuLevel(stack.isNotEmpty(), { submenus.closeFrom(stack.lastIndex) }, backdrop, cornerRadius) {
                 if (header != null) MenuSectionTitle(header)
                 MenuEntries(entries, onDismissRequest, icons, checkmarkPlacement, sectionAfterHeader = header != null, rowModifier, open)
             }
             stack.forEachIndexed { level, sub ->
                 key(level, sub) {
-                    SubmenuPanel(level < stack.lastIndex, { while (stack.size > level) stack.removeAt(stack.lastIndex) }, backdrop, cornerRadius) {
+                    val appear = remember { Animatable(0f) }
+                    submenus.appear[sub] = appear
+                    SubmenuPanel(level < stack.lastIndex, { submenus.closeFrom(level) }, backdrop, cornerRadius, appear) {
                         MenuRow(
                             title = sub.title,
                             icon = sub.icon,
@@ -286,7 +359,7 @@ internal fun StackedMenuContent(
                             color = GlassColors.label(),
                             bold = true,
                             gutter = checkmarkPlacement == CheckmarkPlacement.Gutter,
-                            onClick = { while (stack.size > level) stack.removeAt(stack.lastIndex) }
+                            onClick = { submenus.closeFrom(level) }
                         )
                         MenuDivider()
                         MenuEntries(sub.entries, onDismissRequest, icons, checkmarkPlacement, sectionAfterHeader = true, rowModifier, open)
@@ -299,14 +372,110 @@ internal fun StackedMenuContent(
         val loose = constraints.copy(minHeight = 0)
         val base = measurables.first().measure(loose)
         val panels = measurables.drop(1).map { it.measure(loose.copy(minWidth = base.width, maxWidth = base.width)) }
-        val height = (listOf(base.height) + panels.map { it.height }).max().coerceIn(constraints.minHeight, constraints.maxHeight)
-        // The header row lands where the row that opened the submenu was.
+        // The header row starts where the row that opened the submenu was, then rises to at most the peek below the
+        // level under it, so that level's top stays in view; it only moves higher to fit a bounded height.
         val headerInset = MenuLevelPadding.roundToPx()
+        val peek = StackedSubmenuPeek.roundToPx()
+        val starts = IntArray(panels.size)
+        val ends = IntArray(panels.size)
+        var parentTop = 0
+        panels.forEachIndexed { i, panel ->
+            val row = ((tops[stack.getOrNull(i)] ?: 0f).roundToInt() - headerInset).coerceAtLeast(parentTop)
+            var end = minOf(row, parentTop + peek)
+            if (constraints.hasBoundedHeight) end = end.coerceAtMost(constraints.maxHeight - panel.height)
+            end = end.coerceAtLeast(0)
+            starts[i] = row
+            ends[i] = end
+            parentTop = end
+        }
+        val height = (listOf(base.height) + panels.mapIndexed { i, it -> ends[i] + it.height }).max()
+            .coerceIn(constraints.minHeight, constraints.maxHeight)
         layout(base.width, height) {
             base.place(0, 0)
             panels.forEachIndexed { i, panel ->
-                val top = (tops[stack.getOrNull(i)] ?: 0f) - headerInset
-                panel.place(0, top.roundToInt().coerceIn(0, (height - panel.height).coerceAtLeast(0)))
+                val p = stack.getOrNull(i)?.let { submenus.appear[it]?.value } ?: 1f
+                panel.place(0, lerp(starts[i].toFloat(), ends[i].toFloat(), p).roundToInt())
+            }
+        }
+    }
+}
+
+/** How much of a level stays in view above a stacked submenu that would otherwise cover it, as in iOS 26 on iPhone. */
+private val StackedSubmenuPeek = 60.dp
+
+/** How far a cascaded submenu overlaps the panel it opened from, as on iPadOS 26. */
+private val CascadeOverlap = 10.dp
+
+/**
+ * Cascaded submenus (iPad): each open submenu is a separate panel of the menu's [width] beside the one that opened it,
+ * on the right unless it only fits on the left, its first row level with the opening row, which stays highlighted.
+ */
+@Composable
+private fun BoxScope.CascadeSubmenus(
+    submenus: SubmenuStack,
+    onDismissRequest: () -> Unit,
+    icons: LiquidMenuIcons,
+    checkmarkPlacement: CheckmarkPlacement,
+    backdrop: Backdrop,
+    cornerRadius: Dp,
+    width: Dp,
+    progress: () -> Float,
+) {
+    val levels = submenus.levels
+    var overlay by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val rowModifier: (MenuEntry.Submenu) -> Modifier = { sub -> Modifier.onGloballyPositioned { submenus.rows[sub] = it } }
+    Layout(
+        content = {
+            levels.forEachIndexed { level, sub ->
+                key(level, sub) {
+                    val appear = remember { Animatable(0f) }
+                    submenus.appear[sub] = appear
+                    LaunchedEffect(Unit) { appear.animateTo(1f, spring(0.86f, 600f)) }
+                    MenuLevel(false, {}, backdrop, cornerRadius, Modifier.semantics { paneTitle = sub.title }) {
+                        MenuEntries(
+                            sub.entries, onDismissRequest, icons, checkmarkPlacement, submenuRowModifier = rowModifier,
+                            onOpenSubmenu = { submenus.open(level + 1, it) }, highlightedSubmenu = levels.getOrNull(level + 1)
+                        )
+                    }
+                }
+            }
+        },
+        modifier = Modifier.matchParentSize().onPlaced { overlay = it }
+    ) { measurables, constraints ->
+        val margin = 16.dp.roundToPx()
+        val overlap = CascadeOverlap.roundToPx()
+        val inset = MenuLevelPadding.roundToPx()
+        val w = width.roundToPx()
+        val maxW = constraints.maxWidth
+        val maxH = constraints.maxHeight
+        val placeables = measurables.map {
+            it.measure(Constraints(minWidth = w, maxWidth = w, maxHeight = (maxH - 2 * margin).coerceAtLeast(0)))
+        }
+        layout(maxW, maxH) {
+            val o = overlay?.takeIf { it.isAttached } ?: return@layout
+            var parent: Rect = submenus.base?.takeIf { it.isAttached }?.let { o.localBoundingBoxOf(it, false) } ?: return@layout
+            var left: Boolean? = null
+            placeables.forEachIndexed { i, panel ->
+                val sub = levels.getOrNull(i) ?: return@layout
+                val row = submenus.rows[sub]?.takeIf { it.isAttached }?.let { o.localBoundingBoxOf(it, false) } ?: return@layout
+                val fitsRight = parent.right - overlap + panel.width <= maxW - margin
+                val fitsLeft = parent.left + overlap - panel.width >= margin
+                val toLeft = if (left == true) fitsLeft || !fitsRight else !fitsRight && fitsLeft
+                left = toLeft
+                val x = (if (toLeft) parent.left + overlap - panel.width else parent.right - overlap)
+                    .roundToInt().coerceIn(margin, (maxW - panel.width - margin).coerceAtLeast(margin))
+                val y = (row.top.roundToInt() - inset).coerceIn(margin, (maxH - panel.height - margin).coerceAtLeast(margin))
+                val origin = TransformOrigin(if (toLeft) 1f else 0f, ((row.center.y - y) / panel.height).coerceIn(0f, 1f))
+                val appear = submenus.appear[sub]
+                panel.placeWithLayer(x, y) {
+                    val p = appear?.value ?: 1f
+                    transformOrigin = origin
+                    scaleX = lerp(0.6f, 1f, p)
+                    scaleY = lerp(0.3f, 1f, p)
+                    alpha = p.coerceIn(0f, 1f) * progress().coerceIn(0f, 1f)
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }
+                parent = Rect(x.toFloat(), y.toFloat(), (x + panel.width).toFloat(), (y + panel.height).toFloat())
             }
         }
     }
@@ -351,15 +520,28 @@ private fun MenuLevelRows(covered: Boolean, onUncover: () -> Unit, content: @Com
 }
 
 @Composable
-private fun MenuLevel(covered: Boolean, onUncover: () -> Unit, backdrop: Backdrop, cornerRadius: Dp, content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.menuLevelGlass(covered, backdrop, cornerRadius).clickable(interactionSource = null, indication = null) {}) {
+private fun MenuLevel(
+    covered: Boolean,
+    onUncover: () -> Unit,
+    backdrop: Backdrop,
+    cornerRadius: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Box(modifier.menuLevelGlass(covered, backdrop, cornerRadius).clickable(interactionSource = null, indication = null) {}) {
         MenuLevelRows(covered, onUncover, content)
     }
 }
 
 @Composable
-private fun SubmenuPanel(covered: Boolean, onUncover: () -> Unit, backdrop: Backdrop, cornerRadius: Dp, content: @Composable ColumnScope.() -> Unit) {
-    val appear = remember { Animatable(0f) }
+private fun SubmenuPanel(
+    covered: Boolean,
+    onUncover: () -> Unit,
+    backdrop: Backdrop,
+    cornerRadius: Dp,
+    appear: Animatable<Float, AnimationVector1D>,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(0.82f, 520f)) }
     Box(
         Modifier
@@ -385,6 +567,7 @@ internal fun MenuEntries(
     sectionAfterHeader: Boolean = false,
     submenuRowModifier: (MenuEntry.Submenu) -> Modifier = { Modifier },
     onOpenSubmenu: (MenuEntry.Submenu) -> Unit,
+    highlightedSubmenu: MenuEntry.Submenu? = null,
 ) {
     val gutter = checkmarkPlacement == CheckmarkPlacement.Gutter
     entries.forEachIndexed { index, entry ->
@@ -417,6 +600,7 @@ internal fun MenuEntries(
                 color = GlassColors.label(),
                 iconColor = entry.iconTint,
                 gutter = gutter,
+                highlighted = entry.title == highlightedSubmenu?.title,
                 modifier = submenuRowModifier(entry),
                 onClick = { onOpenSubmenu(entry) }
             )
@@ -467,6 +651,7 @@ private fun MenuRow(
     gutter: Boolean = false,
     gutterIcon: ImageVector? = null,
     checked: Boolean = false,
+    highlighted: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -477,7 +662,7 @@ private fun MenuRow(
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .clip(RoundedRectangle(14.dp))
-            .background(if (pressed) GlassColors.fill() else Color.Transparent)
+            .background(if (pressed || highlighted) GlassColors.fill() else Color.Transparent)
             .clickable(interactionSource, null, enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { if (checked) selected = true }
             .padding(horizontal = 12.dp, vertical = 10.dp),

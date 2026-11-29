@@ -44,6 +44,9 @@ fun MenuContent() {
         var sort by remember { mutableStateOf("Date") }
         var folder by remember { mutableStateOf("Downloads") }
         var searchMenu by remember { mutableStateOf(false) }
+        var layoutMenu by remember { mutableStateOf(false) }
+        var layout by remember { mutableStateOf("List") }
+        var presentation by remember { mutableStateOf(SubmenuPresentation.Automatic) }
         var source by remember { mutableStateOf("Library") }
         var field by remember { mutableStateOf("Title") }
         var order by remember { mutableStateOf("Date Added") }
@@ -85,6 +88,25 @@ fun MenuContent() {
             MenuEntry.Action("Date Added", GlassIcons.Clock, checked = order == "Date Added") { order = "Date Added" },
             MenuEntry.Action("Name", GlassIcons.Book, checked = order == "Name") { order = "Name" },
         )
+        // The iMonos home overflow menu: on a phone "Change Layout" stacks under its parent, on a tablet it cascades.
+        val layoutEntries = listOf(
+            MenuEntry.Section("Actions"),
+            MenuEntry.Action("Download All", GlassIcons.ArrowDownCircle, iconTint = teal),
+            MenuEntry.Action("Filter", GlassIcons.ChevronUpDown, iconTint = teal),
+            MenuEntry.Action("Save Snapshot", GlassIcons.Bookmark, iconTint = teal),
+            MenuEntry.Action("Resolve All", GlassIcons.Clock, iconTint = teal),
+            MenuEntry.Divider,
+            MenuEntry.Submenu(
+                "Change Layout", GlassIcons.Grid,
+                listOf("List" to GlassIcons.Rows, "Cards" to GlassIcons.Grid).map { (name, icon) ->
+                    MenuEntry.Action(name, icon, checked = layout == name, iconTint = teal) { layout = name }
+                } + (2..8).map { n ->
+                    MenuEntry.Action("$n Columns", GlassIcons.Grid, checked = layout == "$n Columns", iconTint = teal) { layout = "$n Columns" }
+                },
+                iconTint = teal
+            ),
+            MenuEntry.Action("Settings", GlassIcons.Gear, iconTint = teal),
+        )
         val card: @Composable () -> Unit = {
             Column(Modifier.fillMaxSize().background(Color.White).padding(16.dp), verticalArrangement = Arrangement.Bottom) {
                 BasicText("Photo", style = TextStyle(Color.Black, 20.sp, FontWeight.SemiBold))
@@ -95,9 +117,19 @@ fun MenuContent() {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 LiquidIconButton(GlassIcons.Star, "Popover", { popover = true }, backdrop)
                 LiquidIconButton(GlassIcons.Search, "Search options", { searchMenu = true }, backdrop)
+                LiquidIconButton(GlassIcons.Grid, "Layout", { layoutMenu = true }, backdrop)
                 LiquidIconButton(GlassIcons.Ellipsis, "More", { menu = true }, backdrop)
             }
-            Spacer(Modifier.height(48.dp))
+            Spacer(Modifier.height(16.dp))
+            val presentations = SubmenuPresentation.entries
+            LiquidSegmentedControl(
+                presentations.map { SegmentItem(it.name) },
+                presentations.indexOf(presentation),
+                { presentation = presentations[it] },
+                Modifier.fillMaxWidth(),
+                backdrop = backdrop
+            )
+            Spacer(Modifier.height(24.dp))
             Box(
                 Modifier.align(Alignment.CenterHorizontally).size(220.dp, 160.dp)
                     .liquidContextMenuSource(contextState, onLongPress = { context = true })
@@ -119,7 +151,13 @@ fun MenuContent() {
         }
         LiquidMenu(
             menu, { menu = false }, overlayBackdrop, entries, Alignment.TopEnd,
-            Modifier.systemBarsPadding(), offset = DpOffset((-16).dp, 16.dp), transformOrigin = TransformOrigin(1f, 0f)
+            Modifier.systemBarsPadding(), offset = DpOffset((-16).dp, 16.dp), transformOrigin = TransformOrigin(1f, 0f),
+            submenuPresentation = presentation
+        )
+        LiquidMenu(
+            layoutMenu, { layoutMenu = false }, overlayBackdrop, layoutEntries, Alignment.TopEnd,
+            Modifier.systemBarsPadding(), offset = DpOffset((-16).dp, 68.dp), transformOrigin = TransformOrigin(1f, 0f),
+            checkmarkPlacement = CheckmarkPlacement.Gutter, submenuPresentation = presentation
         )
         LiquidMenu(
             searchMenu, { searchMenu = false }, overlayBackdrop, searchEntries, Alignment.TopCenter,
