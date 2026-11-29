@@ -55,6 +55,8 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.lerp
+import glass.app.generated.resources.Res
+import glass.app.generated.resources.wallpaper_light
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -235,7 +237,7 @@ private fun clock(s: Int) = "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
 @Composable
 private fun CompactLeading(d: IslandDemo, playing: Boolean) = when (d) {
     IslandDemo.Timer, IslandDemo.TwoActivities -> GlassIcon(GlassIcons.Clock, Orange, Modifier.size(18.dp))
-    IslandDemo.Music -> Box(Modifier.size(22.dp).clip(RoundedRectangle(6.dp)).background(Brush.linearGradient(listOf(Pink, Color(0xFF5E5CE6)))))
+    IslandDemo.Music -> Artwork(22.dp, 6.dp)
     IslandDemo.Flashlight -> GlassIcon(FlashlightIcon, White, Modifier.size(18.dp))
     IslandDemo.Delivery -> GlassIcon(PackageIcon, Teal, Modifier.size(16.dp))
     IslandDemo.Call -> GlassIcon(PhoneIcon, Green, Modifier.size(18.dp))
@@ -257,7 +259,7 @@ private fun CompactTrailing(d: IslandDemo, seconds: Int, playing: Boolean) = whe
 @Composable
 private fun ExpandedLeading(d: IslandDemo) = when (d) {
     IslandDemo.Timer -> GlassIcon(GlassIcons.Clock, Orange, Modifier.size(34.dp))
-    IslandDemo.Music -> Box(Modifier.size(35.dp).clip(RoundedRectangle(8.dp)).background(Brush.linearGradient(listOf(Pink, Color(0xFF5E5CE6)))))
+    IslandDemo.Music -> Artwork(35.dp, 8.dp)
     IslandDemo.Delivery -> GlassIcon(PackageIcon, Teal, Modifier.size(28.dp))
     IslandDemo.Call -> Box(Modifier.size(44.dp).clip(RoundedRectangle(22.dp)).background(Color(0xFF636366)), contentAlignment = Alignment.Center) {
         BasicText("AK", style = TextStyle(White, 17.sp, FontWeight.SemiBold))
@@ -436,4 +438,15 @@ private fun AppLaunchWindow(title: String, progress: Float, onClose: () -> Unit)
             p.place(((c.maxWidth - w) / 2f).toInt(), androidx.compose.ui.util.lerp(top, 0f, progress).toInt())
         }
     }
+}
+
+/** The playing track's cover art, as iOS shows it in the Now Playing island. */
+@Composable
+private fun Artwork(size: androidx.compose.ui.unit.Dp, radius: androidx.compose.ui.unit.Dp) {
+    androidx.compose.foundation.Image(
+        org.jetbrains.compose.resources.painterResource(Res.drawable.wallpaper_light),
+        null,
+        Modifier.size(size).clip(RoundedRectangle(radius)),
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+    )
 }
