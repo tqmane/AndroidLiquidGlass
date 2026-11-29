@@ -129,9 +129,11 @@ fun DynamicIslandContent() {
     // Tapping a compact activity opens its app: the window grows out of the island (iOS 26.5 tap-to-open capture).
     var launched by remember { mutableStateOf<IslandDemo?>(null) }
     val launch = remember { Animatable(0f) }
-    // The demo drives the real torch on Android: switch it off when the demo ends or the page closes.
+    // The demo drives the real torch on Android: switch it off when the demo ends or the page closes,
+    // unless it was already on (e.g. from Quick Settings) when the demo started.
     val flashlightDemo = demo == IslandDemo.Flashlight
-    DisposableEffect(flashlightDemo) { onDispose { if (flashlightDemo) flashlight.adjustBrightness(0f) } }
+    val torchWasOn = remember(flashlightDemo) { flashlight.brightness > 0f }
+    DisposableEffect(flashlightDemo) { onDispose { if (flashlightDemo && !torchWasOn) flashlight.adjustBrightness(0f) } }
     LaunchedEffect(launched) { launch.animateTo(if (launched != null) 1f else 0f, spring(0.86f, 420f)) }
     var timerRunning by remember { mutableStateOf(true) }
     var callAnswered by remember { mutableStateOf(false) }
