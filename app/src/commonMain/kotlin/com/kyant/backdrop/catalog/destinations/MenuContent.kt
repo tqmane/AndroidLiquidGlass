@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.catalog.BackdropDemoScaffold
 import com.kyant.backdrop.catalog.components.*
 import com.kyant.shapes.Capsule
@@ -33,6 +34,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 @Composable
 fun MenuContent() {
     BackdropDemoScaffold { backdrop ->
+        // Overlays refract the page under them (rows, buttons), not just the wallpaper, as on iOS 26.
+        val pageBackdrop = rememberLayerBackdrop()
+        val overlayBackdrop = rememberCombinedBackdrop(backdrop, pageBackdrop)
         var menu by remember { mutableStateOf(false) }
         var context by remember { mutableStateOf(false) }
         var popover by remember { mutableStateOf(false) }
@@ -87,7 +91,7 @@ fun MenuContent() {
                 BasicText("Long-press for context menu", style = TextStyle(Color.Black.copy(0.6f), 13.sp))
             }
         }
-        Column(Modifier.align(Alignment.TopCenter).fillMaxSize().verticalScroll(rememberScrollState()).systemBarsPadding().padding(16.dp)) {
+        Column(Modifier.align(Alignment.TopCenter).fillMaxSize().layerBackdrop(pageBackdrop).verticalScroll(rememberScrollState()).systemBarsPadding().padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 LiquidIconButton(GlassIcons.Star, "Popover", { popover = true }, backdrop)
                 LiquidIconButton(GlassIcons.Search, "Search options", { searchMenu = true }, backdrop)
@@ -114,16 +118,16 @@ fun MenuContent() {
             BasicText("Sort: $sort, favorite: $favorite", Modifier.align(Alignment.CenterHorizontally), style = TextStyle(Color.White, 15.sp))
         }
         LiquidMenu(
-            menu, { menu = false }, backdrop, entries, Alignment.TopEnd,
+            menu, { menu = false }, overlayBackdrop, entries, Alignment.TopEnd,
             Modifier.systemBarsPadding(), offset = DpOffset((-16).dp, 16.dp), transformOrigin = TransformOrigin(1f, 0f)
         )
         LiquidMenu(
-            searchMenu, { searchMenu = false }, backdrop, searchEntries, Alignment.TopCenter,
+            searchMenu, { searchMenu = false }, overlayBackdrop, searchEntries, Alignment.TopCenter,
             Modifier.systemBarsPadding(), offset = DpOffset(0.dp, 16.dp), transformOrigin = TransformOrigin(0.5f, 0f),
             checkmarkPlacement = CheckmarkPlacement.Gutter
         )
         LiquidPopover(
-            popover, { popover = false }, backdrop, Alignment.TopStart,
+            popover, { popover = false }, overlayBackdrop, Alignment.TopStart,
             Modifier.systemBarsPadding().width(260.dp), offset = DpOffset(16.dp, 68.dp), transformOrigin = TransformOrigin(0f, 0f)
         ) { panel ->
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -138,7 +142,7 @@ fun MenuContent() {
         }
         rows.indices.forEach { i ->
             LiquidAnchoredMenu(
-                heldRow == i, { heldRow = null }, backdrop, rowAnchors[i],
+                heldRow == i, { heldRow = null }, overlayBackdrop, rowAnchors[i],
                 listOf(
                     MenuEntry.Action(if (i == 0) "Open" else "Play", if (i == 0) GlassIcons.Folder else GlassIcons.Play),
                     MenuEntry.Action("Rename", GlassIcons.Pencil),
@@ -149,6 +153,6 @@ fun MenuContent() {
                 state = rowStates[i]
             ) { row(i) }
         }
-        LiquidContextMenu(context, { context = false }, backdrop, contextState.bounds, entries, contextState, card)
+        LiquidContextMenu(context, { context = false }, overlayBackdrop, contextState.bounds, entries, contextState, card)
     }
 }
