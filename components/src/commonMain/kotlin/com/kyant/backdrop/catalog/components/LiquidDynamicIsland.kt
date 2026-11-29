@@ -1,6 +1,6 @@
 package com.kyant.backdrop.catalog.components
 
-import com.kyant.backdrop.catalog.utils.BackHandler
+import com.kyant.backdrop.catalog.utils.SystemBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -151,7 +151,7 @@ fun BoxScope.LiquidDynamicIsland(
         }
     }
 
-    BackHandler(presentation == DynamicIslandPresentation.Expanded) { currentChange(DynamicIslandPresentation.Compact) }
+    SystemBackHandler(presentation == DynamicIslandPresentation.Expanded) { currentChange(DynamicIslandPresentation.Compact) }
 
     if (presentation == DynamicIslandPresentation.Expanded) {
         Box(
