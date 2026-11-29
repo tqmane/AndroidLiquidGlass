@@ -48,7 +48,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.graphicsLayer
 import com.kyant.backdrop.catalog.components.FlashlightSource
-import com.kyant.backdrop.catalog.utils.BackHandler
+import com.kyant.backdrop.catalog.utils.SystemBackHandler
 import com.kyant.backdrop.catalog.components.MutableNowPlayingSource
 import com.kyant.backdrop.catalog.components.NowPlayingSource
 import com.kyant.backdrop.catalog.components.LiquidIslandFlashlight
@@ -161,8 +161,9 @@ fun DynamicIslandContent() {
             presentation = if (d == IslandDemo.TwoActivities) DynamicIslandPresentation.Minimal else DynamicIslandPresentation.Compact
         }
     }
-    // Back closes the opened app and returns to the running activity instead of leaving the page.
-    BackHandler(launched != null, closeLaunch)
+    // Android back closes the opened app and returns to the running activity instead of leaving the page.
+    // Desktop/iOS have no system back; the catalog's Back button stays, and tapping the app returns.
+    SystemBackHandler(launched != null, closeLaunch)
 
     val bg = if (isGlassDark()) Color.Black else Color(0xFFF2F2F7)
     Box(Modifier.fillMaxSize().background(bg)) {
