@@ -3,6 +3,7 @@ package com.kyant.backdrop.catalog.components
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.runtime.Stable
@@ -17,6 +18,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateListOf
@@ -47,7 +49,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -79,6 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
@@ -231,9 +233,17 @@ internal fun BoxScope.LiquidGlassPopupFrame(
                 .clickable(interactionSource = null, indication = null, onClick = onDismissRequest)
         )
         Column(
-            modifier
+            Modifier
+                // Like Modifier.offset, but the panel is measured in the height left after the offset so it stays on
+                // screen. It comes before [modifier] so a height limit the caller already set is not reduced again.
+                .layout { measurable, constraints ->
+                    val dx = offset.x.roundToPx()
+                    val dy = offset.y.roundToPx()
+                    val placeable = measurable.measure(constraints.offset(vertical = -abs(dy)))
+                    layout(placeable.width, placeable.height) { placeable.placeRelative(dx, dy) }
+                }
+                .then(modifier)
                 .align(alignment)
-                .offset(offset.x, offset.y)
                 .semantics {
                     this.paneTitle = paneTitle
                     dismiss { onDismissRequest(); true }

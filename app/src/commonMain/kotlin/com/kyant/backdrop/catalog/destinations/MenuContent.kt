@@ -156,8 +156,7 @@ fun MenuContent() {
         )
         LiquidMenu(
             layoutMenu, { layoutMenu = false }, overlayBackdrop, layoutEntries, Alignment.TopEnd,
-            // Padding, not offset, below the toolbar so the menu still fits the window height.
-            Modifier.systemBarsPadding().padding(top = 52.dp), offset = DpOffset((-16).dp, 16.dp), transformOrigin = TransformOrigin(1f, 0f),
+            Modifier.systemBarsPadding(), offset = DpOffset((-16).dp, 68.dp), transformOrigin = TransformOrigin(1f, 0f),
             checkmarkPlacement = CheckmarkPlacement.Gutter, submenuPresentation = presentation
         )
         LiquidMenu(
