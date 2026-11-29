@@ -35,6 +35,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.gestures.detectDragGestures
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -50,6 +58,7 @@ import com.kyant.backdrop.catalog.components.GlassColors
 import com.kyant.backdrop.catalog.components.GlassIcon
 import com.kyant.backdrop.catalog.components.GlassIcons
 import com.kyant.backdrop.catalog.components.LiquidDynamicIsland
+import com.kyant.backdrop.catalog.components.LiquidDynamicIslandDefaults
 import com.kyant.backdrop.catalog.components.isGlassDark
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -93,6 +102,7 @@ fun DynamicIslandContent() {
     var seconds by remember { mutableIntStateOf(5 * 60) }
     var playing by remember { mutableStateOf(true) }
     var torch by remember { mutableFloatStateOf(0.7f) }
+    var beam by remember { mutableFloatStateOf(0.6f) }
     var lastTap by remember { mutableStateOf("") }
     var timerRunning by remember { mutableStateOf(true) }
     var callAnswered by remember { mutableStateOf(false) }
@@ -165,11 +175,14 @@ fun DynamicIslandContent() {
             expandedHeight = when (d) {
                 IslandDemo.Silent, IslandDemo.Charging -> 64.dp
                 IslandDemo.Call, IslandDemo.Recording -> 80.dp
-                IslandDemo.Flashlight -> 112.dp
+                IslandDemo.Flashlight -> 300.dp
                 IslandDemo.Delivery -> 102.dp
                 IslandDemo.Timer, IslandDemo.TwoActivities -> 128.dp
                 else -> 168.dp
             },
+            // The flashlight control opens as a tall card, like iOS 26.
+            expandedWidth = if (d == IslandDemo.Flashlight) 250.dp else null,
+            expandedCornerRadius = if (d == IslandDemo.Flashlight) 64.dp else LiquidDynamicIslandDefaults.ExpandedCornerRadius,
             compactLeading = { if (d != null) CompactLeading(d, playing) },
             compactTrailing = { if (d != null) CompactTrailing(d, seconds, playing) },
             minimal = { Box(Modifier.size(22.dp).clip(RoundedRectangle(6.dp)).background(Brush.linearGradient(listOf(Pink, Color(0xFF5E5CE6))))) },
@@ -183,7 +196,7 @@ fun DynamicIslandContent() {
             },
             expandedCenter = { if (d != null) ExpandedCenter(d) },
             expandedBottom = {
-                if (d != null) ExpandedBottom(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, seconds, timerRunning, { timerRunning = !timerRunning }, playing, { playing = !playing }, torch, { torch = it }) {
+                if (d != null) ExpandedBottom(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, seconds, timerRunning, { timerRunning = !timerRunning }, playing, { playing = !playing }, torch, { torch = it }, beam, { beam = it }) {
                     demo = null; presentation = DynamicIslandPresentation.Idle
                 }
             },
@@ -220,7 +233,6 @@ private fun CompactTrailing(d: IslandDemo, seconds: Int, playing: Boolean) = whe
 private fun ExpandedLeading(d: IslandDemo) = when (d) {
     IslandDemo.Timer -> GlassIcon(GlassIcons.Clock, Orange, Modifier.size(34.dp))
     IslandDemo.Music -> Box(Modifier.size(52.dp).clip(RoundedRectangle(12.dp)).background(Brush.linearGradient(listOf(Pink, Color(0xFF5E5CE6)))))
-    IslandDemo.Flashlight -> GlassIcon(FlashlightIcon, Yellow, Modifier.size(30.dp))
     IslandDemo.Delivery -> GlassIcon(PackageIcon, Teal, Modifier.size(28.dp))
     IslandDemo.Call -> Box(Modifier.size(44.dp).clip(RoundedRectangle(22.dp)).background(Color(0xFF636366)), contentAlignment = Alignment.Center) {
         BasicText("AK", style = TextStyle(White, 17.sp, FontWeight.SemiBold))
@@ -267,6 +279,8 @@ private fun ColumnScope.ExpandedBottom(
     onPlay: () -> Unit,
     torch: Float,
     onTorch: (Float) -> Unit,
+    beam: Float,
+    onBeam: (Float) -> Unit,
     onEnd: () -> Unit,
 ) {
     when (d) {
@@ -292,17 +306,7 @@ private fun ColumnScope.ExpandedBottom(
                 GlassIcon(GlassIcons.Forward, White, Modifier.size(28.dp))
             }
         }
-        IslandDemo.Flashlight -> {
-            BasicText("Flashlight", style = TextStyle(White, 15.sp, FontWeight.SemiBold))
-            Spacer(Modifier.height(10.dp))
-            // Drag sideways to set the beam strength, like the iOS 26 flashlight activity.
-            Box(
-                Modifier.fillMaxWidth().height(28.dp).clip(RoundedRectangle(14.dp)).background(Color(0xFF3A3A3C))
-                    .dragFraction(torch, onTorch)
-            ) {
-                Box(Modifier.fillMaxWidth(torch).height(28.dp).background(Yellow))
-            }
-        }
+        IslandDemo.Flashlight -> FlashlightControl(torch, onTorch, beam, onBeam, Modifier.fillMaxWidth().height(250.dp))
         IslandDemo.Delivery -> {
             BasicText("Out for delivery", Modifier.padding(top = 0.dp), style = TextStyle(White, 17.sp, FontWeight.SemiBold))
             Spacer(Modifier.height(8.dp))
@@ -345,14 +349,6 @@ private fun Battery(level: Float) {
 
 private fun Modifier.clickableNoIndication(onClick: () -> Unit) = clickable(interactionSource = null, indication = null, onClick = onClick)
 
-private fun Modifier.dragFraction(value: Float, onChange: (Float) -> Unit) = this
-    .semantics {
-        progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
-        setProgress { onChange(it.coerceIn(0f, 1f)); true }
-    }
-    .pointerInput(Unit) { detectTapGestures { onChange((it.x / size.width).coerceIn(0f, 1f)) } }
-    .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> onChange((change.position.x / size.width).coerceIn(0f, 1f)) } }
-
 private fun icon(name: String, block: androidx.compose.ui.graphics.vector.PathBuilder.() -> Unit) =
     ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply { path(fill = SolidColor(Color.Black), pathBuilder = block) }.build()
 
@@ -379,4 +375,94 @@ private val PackageIcon = icon("Package") {
     moveTo(12f, 2f); lineTo(21f, 6.5f); lineTo(12f, 11f); lineTo(3f, 6.5f); close()
     moveTo(2.5f, 8f); lineTo(11.2f, 12.4f); lineTo(11.2f, 22f); lineTo(2.5f, 17.5f); close()
     moveTo(21.5f, 8f); lineTo(21.5f, 17.5f); lineTo(12.8f, 22f); lineTo(12.8f, 12.4f); close()
+}
+
+private val Beam = Color(0xFFD2D2F7)
+
+/**
+ * The iOS 26 flashlight control: drag up/down for brightness, sideways for beam width.
+ * The dotted arc is the farthest reach, the solid arc the current beam, with a cone of light under it.
+ */
+@Composable
+private fun FlashlightControl(
+    brightness: Float,
+    onBrightness: (Float) -> Unit,
+    beam: Float,
+    onBeam: (Float) -> Unit,
+    modifier: Modifier,
+) {
+    val currentBrightness by rememberUpdatedState(brightness)
+    val currentBeam by rememberUpdatedState(beam)
+    Canvas(
+        modifier
+            .semantics {
+                contentDescription = "Flashlight"
+                progressBarRangeInfo = ProgressBarRangeInfo(brightness, 0f..1f)
+                setProgress { onBrightness(it.coerceIn(0f, 1f)); true }
+            }
+            .pointerInput(Unit) {
+                detectDragGestures { change, drag ->
+                    change.consume()
+                    onBrightness((currentBrightness - drag.y / (size.height * 0.6f)).coerceIn(0f, 1f))
+                    onBeam((currentBeam + drag.x / (size.width * 0.8f)).coerceIn(0f, 1f))
+                }
+            }
+    ) {
+        val w = size.width
+        val h = size.height
+        val o = Offset(w / 2, h * 0.64f)
+        val rMax = h * 0.5f
+        val rBeam = rMax * (0.45f + 0.4f * brightness)
+        val maxDeg = 52f
+        val beamDeg = 18f + 32f * beam
+        fun at(deg: Float, r: Float): Offset {
+            val a = deg * (PI.toFloat() / 180f)
+            return Offset(o.x + r * sin(a), o.y - r * cos(a))
+        }
+        // Cone of light.
+        if (brightness > 0f) {
+            val cone = Path().apply {
+                moveTo(o.x, o.y)
+                arcTo(Rect(o, rBeam * 1.05f), -90f - beamDeg, 2 * beamDeg, false)
+                close()
+            }
+            drawPath(cone, Brush.radialGradient(listOf(Beam.copy(alpha = 0.55f * brightness), Beam.copy(alpha = 0.12f * brightness), Color.Transparent), o, rBeam * 1.05f))
+            drawCircle(Brush.radialGradient(listOf(Beam.copy(alpha = 0.7f * brightness), Color.Transparent), o, h * 0.14f), h * 0.14f, o)
+        }
+        // Farthest reach.
+        var deg = -maxDeg
+        while (deg <= maxDeg + 0.1f) {
+            drawCircle(Color.White.copy(alpha = 0.55f), 1.4.dp.toPx(), at(deg, rMax))
+            deg += 4.4f
+        }
+        // Current beam.
+        drawArc(
+            Beam.copy(alpha = if (brightness > 0f) 0.95f else 0.35f), -90f - beamDeg, 2 * beamDeg, false,
+            Offset(o.x - rBeam, o.y - rBeam), Size(2 * rBeam, 2 * rBeam), style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round)
+        )
+        // Brightness mark beside the beam's trailing end.
+        val sun = at(beamDeg + 12f, rBeam * 0.82f)
+        drawCircle(Color.White.copy(alpha = 0.8f), 5.dp.toPx(), sun, style = Stroke(1.3.dp.toPx()))
+        repeat(8) { k ->
+            val a = k * PI.toFloat() / 4f
+            drawCircle(Color.White.copy(alpha = 0.8f), 1.2.dp.toPx(), sun + Offset(cos(a), sin(a)) * 9.dp.toPx())
+        }
+        // Flashlight.
+        val bodyColor = if (brightness > 0f) Beam else Color(0xFF8E8E93)
+        val headW = 36.dp.toPx()
+        val top = o.y + 14.dp.toPx()
+        drawRoundRect(bodyColor, Offset(o.x - headW / 2, top), Size(headW, 10.dp.toPx()), CornerRadius(3.dp.toPx()))
+        val bodyTop = top + 13.dp.toPx()
+        drawPath(
+            Path().apply {
+                moveTo(o.x - headW / 2, bodyTop)
+                lineTo(o.x + headW / 2, bodyTop)
+                lineTo(o.x + 11.dp.toPx(), bodyTop + 14.dp.toPx())
+                lineTo(o.x - 11.dp.toPx(), bodyTop + 14.dp.toPx())
+                close()
+            },
+            bodyColor
+        )
+        drawRoundRect(bodyColor, Offset(o.x - 11.dp.toPx(), bodyTop + 12.dp.toPx()), Size(22.dp.toPx(), 46.dp.toPx()), CornerRadius(5.dp.toPx()))
+    }
 }

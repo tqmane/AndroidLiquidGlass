@@ -114,6 +114,8 @@ fun BoxScope.LiquidDynamicIsland(
     contentDescription: String = "Dynamic Island",
     compactSideWidth: Dp? = null,
     expandedHeight: Dp = 160.dp,
+    expandedWidth: Dp? = null,
+    expandedCornerRadius: Dp = LiquidDynamicIslandDefaults.ExpandedCornerRadius,
     compactLeading: @Composable BoxScope.() -> Unit = {},
     compactTrailing: @Composable BoxScope.() -> Unit = {},
     minimal: @Composable BoxScope.() -> Unit = {},
@@ -172,7 +174,8 @@ fun BoxScope.LiquidDynamicIsland(
                 val idleW = d.IdleWidth.toPx()
                 val side = compactSideWidth?.toPx() ?: (maxOf(leadingPx, trailingPx) + d.CompactSidePadding.toPx())
                 val compactW = idleW + 2 * side
-                val expandedW = (constraints.maxWidth - 2 * d.ExpandedInset.toPx()).coerceAtLeast(compactW)
+                val fullW = constraints.maxWidth - 2 * d.ExpandedInset.toPx()
+                val expandedW = (expandedWidth?.toPx()?.coerceAtMost(fullW) ?: fullW).coerceAtLeast(compactW)
                 val miniExtra = d.MinimalLeadingWidth.toPx() * m
                 val w = lerp(lerp(idleW, compactW, c), expandedW, e) + miniExtra
                 val h = lerp(d.Height.toPx(), expandedHeight.toPx(), e)
@@ -185,7 +188,7 @@ fun BoxScope.LiquidDynamicIsland(
             .drawBehind {
                 // iOS rims the island with a faint light halo over dark wallpapers.
                 if (dark) {
-                    val r = lerp(d.Height.toPx() / 2f, d.ExpandedCornerRadius.toPx(), expand.value)
+                    val r = lerp(d.Height.toPx() / 2f, expandedCornerRadius.toPx(), expand.value)
                     val sw = 1.5.dp.toPx()
                     drawRoundRect(
                         Color.White.copy(alpha = 0.05f),
@@ -202,7 +205,7 @@ fun BoxScope.LiquidDynamicIsland(
                 scaleX = s
                 scaleY = s
                 transformOrigin = TransformOrigin(0.5f, 0f)
-                val r = lerp(d.Height.toPx() / 2f, d.ExpandedCornerRadius.toPx(), expand.value)
+                val r = lerp(d.Height.toPx() / 2f, expandedCornerRadius.toPx(), expand.value)
                 shape = RoundedRectangle(r.toDp())
                 clip = true
                 // The expanded card floats over the wallpaper with a soft shadow.
