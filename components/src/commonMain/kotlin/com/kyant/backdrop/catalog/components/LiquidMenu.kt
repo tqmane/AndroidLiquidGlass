@@ -198,8 +198,13 @@ internal fun BoxScope.LiquidGlassPopupFrame(
                     // Per-draw alpha: an offscreen alpha layer drops the glass outline clip and flashes a rectangle.
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 }
-                .then(if (glass) Modifier.liquidGlassPanel(backdrop, { RoundedRectangle(cornerRadius) }, exportedBackdrop = panelBackdrop) else Modifier)
-                .clickable(interactionSource = null, indication = null) {}
+                // Without frame glass each menu level consumes its own taps, so the empty corners still dismiss.
+                .then(
+                    if (glass) Modifier
+                        .liquidGlassPanel(backdrop, { RoundedRectangle(cornerRadius) }, exportedBackdrop = panelBackdrop)
+                        .clickable(interactionSource = null, indication = null) {}
+                    else Modifier
+                )
         ) { content(panelBackdrop) }
     }
 }

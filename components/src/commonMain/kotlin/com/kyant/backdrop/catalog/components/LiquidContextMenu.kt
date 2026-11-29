@@ -249,7 +249,6 @@ fun BoxScope.LiquidContextMenu(
                         // Per-draw alpha: an offscreen alpha layer drops the glass outline clip and flashes a rectangle.
                         compositingStrategy = CompositingStrategy.ModulateAlpha
                     }
-                    .clickable(interactionSource = null, indication = null) {}
             ) {
                 StackedMenuContent(entries, null, onDismissRequest, icons, checkmarkPlacement, backdrop, 26.dp)
             }
