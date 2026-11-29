@@ -90,9 +90,11 @@ fun DynamicIslandContent() {
     var playing by remember { mutableStateOf(true) }
     var torch by remember { mutableFloatStateOf(0.7f) }
     var lastTap by remember { mutableStateOf("") }
+    var timerRunning by remember { mutableStateOf(true) }
+    var callAnswered by remember { mutableStateOf(false) }
 
-    LaunchedEffect(demo, playing) {
-        while (true) {
+    LaunchedEffect(demo, timerRunning) {
+        while (timerRunning) {
             delay(1000)
             if (demo == IslandDemo.Timer || demo == IslandDemo.TwoActivities) seconds = (seconds - 1).coerceAtLeast(0)
         }
@@ -126,7 +128,8 @@ fun DynamicIslandContent() {
                         .background(if (isGlassDark()) Color(0xFF1C1C1E) else Color.White)
                         .clickableNoIndication {
                             demo = d
-                            if (d == IslandDemo.Timer || d == IslandDemo.TwoActivities) seconds = 5 * 60
+                            if (d == IslandDemo.Timer || d == IslandDemo.TwoActivities) { seconds = 5 * 60; timerRunning = true }
+                            callAnswered = false
                             presentation = when (d) {
                                 IslandDemo.Silent, IslandDemo.Charging -> DynamicIslandPresentation.Idle
                                 IslandDemo.TwoActivities -> DynamicIslandPresentation.Minimal
@@ -168,10 +171,15 @@ fun DynamicIslandContent() {
             minimal = { Box(Modifier.size(22.dp).clip(RoundedRectangle(6.dp)).background(Brush.linearGradient(listOf(Pink, Color(0xFF5E5CE6))))) },
             // Long-pressing the two-activity island expands the attached one (the timer).
             expandedLeading = { if (d != null) ExpandedLeading(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d) },
-            expandedTrailing = { if (d != null) ExpandedTrailing(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, seconds) },
+            expandedTrailing = { if (d != null) ExpandedTrailing(
+                    if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, seconds, callAnswered,
+                    onAnswer = { callAnswered = true },
+                    onDecline = { demo = null; presentation = DynamicIslandPresentation.Idle }
+                )
+            },
             expandedCenter = { if (d != null) ExpandedCenter(d) },
             expandedBottom = {
-                if (d != null) ExpandedBottom(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, seconds, playing, { playing = !playing }, torch, { torch = it }) {
+                if (d != null) ExpandedBottom(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, seconds, timerRunning, { timerRunning = !timerRunning }, playing, { playing = !playing }, torch, { torch = it }) {
                     demo = null; presentation = DynamicIslandPresentation.Idle
                 }
             },
@@ -220,13 +228,13 @@ private fun ExpandedLeading(d: IslandDemo) = when (d) {
 }
 
 @Composable
-private fun ExpandedTrailing(d: IslandDemo, seconds: Int) = when (d) {
+private fun ExpandedTrailing(d: IslandDemo, seconds: Int, callAnswered: Boolean, onAnswer: () -> Unit, onDecline: () -> Unit) = when (d) {
     IslandDemo.Timer -> BasicText(clock(seconds), style = TextStyle(Orange, 40.sp, FontWeight.Light))
     IslandDemo.Music -> Waveform(Pink, true, Modifier.size(28.dp, 20.dp))
     IslandDemo.Delivery -> BasicText("8 min", style = TextStyle(Teal, 20.sp, FontWeight.SemiBold))
     IslandDemo.Call -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        CircleButton(Red) { GlassIcon(PhoneIcon, White, Modifier.size(20.dp)) }
-        CircleButton(Green) { GlassIcon(PhoneIcon, White, Modifier.size(20.dp)) }
+        CircleButton(Red, onClick = onDecline) { GlassIcon(PhoneIcon, White, Modifier.size(20.dp)) }
+        if (!callAnswered) CircleButton(Green, onClick = onAnswer) { GlassIcon(PhoneIcon, White, Modifier.size(20.dp)) }
     }
     IslandDemo.Recording -> BasicText("0:07", style = TextStyle(Red, 17.sp, FontWeight.SemiBold))
     IslandDemo.Silent -> BasicText("Silent", style = TextStyle(Red, 15.sp, FontWeight.SemiBold))
@@ -249,6 +257,8 @@ private fun ExpandedCenter(d: IslandDemo) = when (d) {
 private fun ColumnScope.ExpandedBottom(
     d: IslandDemo,
     seconds: Int,
+    timerRunning: Boolean,
+    onToggleTimer: () -> Unit,
     playing: Boolean,
     onPlay: () -> Unit,
     torch: Float,
@@ -257,7 +267,7 @@ private fun ColumnScope.ExpandedBottom(
 ) {
     when (d) {
         IslandDemo.Timer -> Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            CircleButton(Color(0xFF3A2A0A), 52) { GlassIcon(GlassIcons.Pause, Orange, Modifier.size(22.dp)) }
+            CircleButton(Color(0xFF3A2A0A), 52, onToggleTimer) { GlassIcon(if (timerRunning) GlassIcons.Pause else GlassIcons.Play, Orange, Modifier.size(22.dp)) }
             BasicText("Timer", Modifier.align(Alignment.CenterVertically), style = TextStyle(Orange, 17.sp))
             CircleButton(Color(0xFF3A3A3C), 52, onEnd) { GlassIcon(GlassIcons.Close, White, Modifier.size(22.dp)) }
         }
