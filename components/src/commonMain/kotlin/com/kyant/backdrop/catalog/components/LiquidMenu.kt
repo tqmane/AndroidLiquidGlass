@@ -233,15 +233,17 @@ internal fun BoxScope.LiquidGlassPopupFrame(
                 .clickable(interactionSource = null, indication = null, onClick = onDismissRequest)
         )
         Column(
-            modifier
-                .align(alignment)
-                // Like Modifier.offset, but the panel is measured in the space left after the offset so it stays on screen.
+            Modifier
+                // Like Modifier.offset, but the panel is measured in the height left after the offset so it stays on
+                // screen. It comes before [modifier] so a height limit the caller already set is not reduced again.
                 .layout { measurable, constraints ->
                     val dx = offset.x.roundToPx()
                     val dy = offset.y.roundToPx()
-                    val placeable = measurable.measure(constraints.offset(-abs(dx), -abs(dy)))
+                    val placeable = measurable.measure(constraints.offset(vertical = -abs(dy)))
                     layout(placeable.width, placeable.height) { placeable.place(dx, dy) }
                 }
+                .then(modifier)
+                .align(alignment)
                 .semantics {
                     this.paneTitle = paneTitle
                     dismiss { onDismissRequest(); true }
