@@ -240,7 +240,7 @@ internal fun BoxScope.LiquidGlassPopupFrame(
                     val dx = offset.x.roundToPx()
                     val dy = offset.y.roundToPx()
                     val placeable = measurable.measure(constraints.offset(vertical = -abs(dy)))
-                    layout(placeable.width, placeable.height) { placeable.place(dx, dy) }
+                    layout(placeable.width, placeable.height) { placeable.placeRelative(dx, dy) }
                 }
                 .then(modifier)
                 .align(alignment)
