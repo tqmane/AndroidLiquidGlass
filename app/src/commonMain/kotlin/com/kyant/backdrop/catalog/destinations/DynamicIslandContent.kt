@@ -58,6 +58,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import com.kyant.shapes.RoundedRectangle
 import kotlinx.coroutines.delay
 
@@ -294,7 +298,7 @@ private fun ColumnScope.ExpandedBottom(
             // Drag sideways to set the beam strength, like the iOS 26 flashlight activity.
             Box(
                 Modifier.fillMaxWidth().height(28.dp).clip(RoundedRectangle(14.dp)).background(Color(0xFF3A3A3C))
-                    .dragFraction(onTorch)
+                    .dragFraction(torch, onTorch)
             ) {
                 Box(Modifier.fillMaxWidth(torch).height(28.dp).background(Yellow))
             }
@@ -341,7 +345,11 @@ private fun Battery(level: Float) {
 
 private fun Modifier.clickableNoIndication(onClick: () -> Unit) = clickable(interactionSource = null, indication = null, onClick = onClick)
 
-private fun Modifier.dragFraction(onChange: (Float) -> Unit) = this
+private fun Modifier.dragFraction(value: Float, onChange: (Float) -> Unit) = this
+    .semantics {
+        progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
+        setProgress { onChange(it.coerceIn(0f, 1f)); true }
+    }
     .pointerInput(Unit) { detectTapGestures { onChange((it.x / size.width).coerceIn(0f, 1f)) } }
     .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> onChange((change.position.x / size.width).coerceIn(0f, 1f)) } }
 
