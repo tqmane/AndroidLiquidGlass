@@ -50,6 +50,11 @@ import com.kyant.backdrop.catalog.components.FlashlightSource
 import com.kyant.backdrop.catalog.components.LiquidIslandFlashlight
 import com.kyant.backdrop.catalog.utils.rememberCatalogFlashlight
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.lerp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -112,7 +117,10 @@ fun DynamicIslandContent() {
     var seconds by remember { mutableIntStateOf(5 * 60) }
     var playing by remember { mutableStateOf(true) }
     val flashlight = rememberCatalogFlashlight()
-    var lastTap by remember { mutableStateOf("") }
+    // Tapping a compact activity opens its app: the window grows out of the island (iOS 26.5 tap-to-open capture).
+    var launched by remember { mutableStateOf<IslandDemo?>(null) }
+    val launch = remember { Animatable(0f) }
+    LaunchedEffect(launched) { launch.animateTo(if (launched != null) 1f else 0f, spring(0.86f, 420f)) }
     var timerRunning by remember { mutableStateOf(true) }
     var callAnswered by remember { mutableStateOf(false) }
 
@@ -135,12 +143,12 @@ fun DynamicIslandContent() {
     val bg = if (isGlassDark()) Color.Black else Color(0xFFF2F2F7)
     Box(Modifier.fillMaxSize().background(bg)) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(top = 64.dp, bottom = 32.dp).padding(horizontal = 16.dp),
+            Modifier.fillMaxSize().blur((24 * launch.value).dp).verticalScroll(rememberScrollState()).statusBarsPadding().padding(top = 64.dp, bottom = 32.dp).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             BasicText("Dynamic Island", style = TextStyle(GlassColors.label(), 34.sp, FontWeight.Bold))
             BasicText(
-                "Tap a row to start an activity. Long-press the island to expand it, tap outside to collapse, swipe it sideways to hide the activity.",
+                "Tap a row to start an activity. Tap the island to open its app, long-press to expand it, tap outside to collapse, swipe it sideways to hide the activity.",
                 style = TextStyle(GlassColors.secondaryLabel(), 15.sp)
             )
             Spacer(Modifier.height(8.dp))
@@ -171,16 +179,24 @@ fun DynamicIslandContent() {
                     .clickableNoIndication { demo = null; presentation = DynamicIslandPresentation.Idle }
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) { BasicText("End activity", style = TextStyle(Red, 17.sp)) }
-            if (lastTap.isNotEmpty()) BasicText(lastTap, style = TextStyle(GlassColors.secondaryLabel(), 13.sp))
         }
 
         val d = demo
         // Android's status bar window takes touches over its own strip, so the island sits just below it.
         Box(Modifier.fillMaxSize().statusBarsPadding()) {
+        if (launch.value > 0.001f || launched != null) {
+            AppLaunchWindow(launched?.title ?: "", launch.value) {
+                val d = launched
+                launched = null
+                if (d != null && demo == d) {
+                    presentation = if (d == IslandDemo.TwoActivities) DynamicIslandPresentation.Minimal else DynamicIslandPresentation.Compact
+                }
+            }
+        }
         LiquidDynamicIsland(
             presentation = presentation,
             onPresentationChange = { presentation = if (it == DynamicIslandPresentation.Compact && d == IslandDemo.TwoActivities) DynamicIslandPresentation.Minimal else it },
-            onClick = { lastTap = if (d != null) "Tapped the island: opens ${d.title}" else "" },
+            onClick = { if (d != null) { launched = d; presentation = DynamicIslandPresentation.Idle } },
             expandedHeight = when (d) {
                 IslandDemo.Silent, IslandDemo.Charging -> 64.dp
                 IslandDemo.Call, IslandDemo.Recording -> 80.dp
@@ -388,4 +404,36 @@ private fun TransportButton(onClick: () -> Unit, content: @Composable () -> Unit
             .graphicsLayer { scaleX = s; scaleY = s; alpha = if (pressed) 0.55f else 1f },
         contentAlignment = Alignment.Center
     ) { content() }
+}
+
+/** The app window opening from the island: starts at the idle pill's bounds, springs to full screen. */
+@Composable
+private fun AppLaunchWindow(title: String, progress: Float, onClose: () -> Unit) {
+    val dark = isGlassDark()
+    Layout(
+        content = {
+            Box(
+                Modifier.clip(RoundedRectangle(lerp(18.dp, 0.dp, progress)))
+                    .background(if (dark) Color(0xFF1C1C1E) else Color(0xFFDCE7F7))
+                    .clickableNoIndication(onClose),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(Modifier.graphicsLayer { alpha = ((progress - 0.35f) / 0.65f).coerceIn(0f, 1f) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    BasicText(title, style = TextStyle(GlassColors.label(), 28.sp, FontWeight.Bold))
+                    BasicText("Tap to return", Modifier.padding(top = 6.dp), style = TextStyle(GlassColors.secondaryLabel(), 15.sp))
+                }
+            }
+        },
+        modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.15f * progress))
+    ) { measurables, c ->
+        val iw = 125.dp.toPx()
+        val ih = 37.dp.toPx()
+        val top = 14.dp.toPx()
+        val w = androidx.compose.ui.util.lerp(iw, c.maxWidth.toFloat(), progress)
+        val h = androidx.compose.ui.util.lerp(ih, c.maxHeight.toFloat(), progress)
+        val p = measurables.first().measure(Constraints.fixed(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1)))
+        layout(c.maxWidth, c.maxHeight) {
+            p.place(((c.maxWidth - w) / 2f).toInt(), androidx.compose.ui.util.lerp(top, 0f, progress).toInt())
+        }
+    }
 }
