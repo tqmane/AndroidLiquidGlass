@@ -183,7 +183,6 @@ fun BoxScope.LiquidContextMenu(
         var origin by remember { mutableStateOf(Offset.Zero) }
         var container by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
         var menuHeight by remember { mutableStateOf(0) }
-        var submenu by remember(expanded) { mutableStateOf<MenuEntry.Submenu?>(null) }
         val p = progress.value
         // The preview takes over at the swollen press size and settles back to its own size as the menu grows (iOS 26: ~0.17 s, no overshoot).
         val lift = remember(expanded) { Animatable(if (expanded && state != null) ContextMenuPressedScale else 1f) }
@@ -252,15 +251,8 @@ fun BoxScope.LiquidContextMenu(
                     }
                     .liquidGlassPanel(backdrop, { RoundedRectangle(26.dp) })
                     .clickable(interactionSource = null, indication = null) {}
-                    .padding(vertical = 8.dp)
             ) {
-                val open = submenu
-                if (open == null) {
-                    MenuEntries(entries, onDismissRequest, icons, checkmarkPlacement) { submenu = it }
-                } else {
-                    MenuEntries(listOf(MenuEntry.Action(open.title, icons.back) { submenu = null }), {}, icons, checkmarkPlacement) {}
-                    MenuEntries(open.entries, onDismissRequest, icons, checkmarkPlacement, sectionAfterHeader = true) { submenu = it }
-                }
+                StackedMenuContent(entries, null, onDismissRequest, icons, checkmarkPlacement)
             }
         }
     }

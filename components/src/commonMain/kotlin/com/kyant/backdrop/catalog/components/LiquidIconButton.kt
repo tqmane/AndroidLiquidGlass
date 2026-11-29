@@ -108,7 +108,7 @@ fun LiquidGlassTextButton(
 
 /**
  * Several bar buttons sharing one glass capsule, like the grouped trailing items of an
- * iOS 26 navigation bar or toolbar.
+ * iOS 26 navigation bar or toolbar. With [interactive] the capsule swells while held and a glow follows the finger.
  */
 @Composable
 fun LiquidButtonGroup(
@@ -118,11 +118,29 @@ fun LiquidButtonGroup(
     tint: Color = Color.Unspecified,
     shadow: Shadow = glassShadow(),
     highlight: Highlight? = glassHighlight(),
+    interactive: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
+    // iOS 26 bar groups swell while held and a glow follows the finger; the items still get their own taps.
+    val animationScope = rememberCoroutineScope()
+    val interactiveHighlight = remember(animationScope) { InteractiveHighlight(animationScope) }
+    val lifted by remember { derivedStateOf { interactiveHighlight.pressProgress > 0.01f } }
     Row(
         modifier
-            .liquidGlass(backdrop, { Capsule() }, tint = tint, shadowStyle = shadow, highlightStyle = highlight)
+            .then(if (interactive) Modifier.zIndex(if (lifted) 1f else 0f) else Modifier)
+            .liquidGlass(
+                backdrop, { Capsule() }, tint = tint, shadowStyle = shadow, highlightStyle = highlight,
+                layerBlock = if (interactive) {
+                    {
+                        val (scale, translation) = pressTransform(interactiveHighlight, size, density)
+                        translationX = translation.x
+                        translationY = translation.y
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                } else null,
+            )
+            .then(if (interactive) interactiveHighlight.modifier.then(interactiveHighlight.gestureModifier) else Modifier)
             .height(height)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -143,7 +161,8 @@ fun RowScope.LiquidGroupItem(
         modifier
             .fillMaxHeight()
             .width(40.dp)
-            .clickable(role = Role.Button, onClickLabel = contentDescription, onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick)
+            .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier),
         contentAlignment = Alignment.Center
     ) {
         GlassIcon(icon, color, Modifier.size(20.dp))

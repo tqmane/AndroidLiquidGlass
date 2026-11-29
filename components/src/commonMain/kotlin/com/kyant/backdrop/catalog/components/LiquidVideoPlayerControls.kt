@@ -68,7 +68,11 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.shapes.Capsule
 import kotlinx.coroutines.delay
 
-/** Playback state driven by [LiquidVideoPlayerControls]; [position] and [duration] are in seconds. */
+/**
+ * Playback state driven by [LiquidVideoPlayerControls]; [position] and [duration] are in seconds. [volume] and
+ * [muted] belong to the app: set them from the system volume and collect `snapshotFlow { state.volume }` to apply
+ * the slider's changes (or pass your own `volume` slot to the controls).
+ */
 @Stable
 class VideoPlayerState(duration: Float, playing: Boolean = false) {
     var duration by mutableFloatStateOf(duration)
@@ -77,10 +81,6 @@ class VideoPlayerState(duration: Float, playing: Boolean = false) {
     var volume by mutableFloatStateOf(0.7f)
     var muted by mutableStateOf(false)
     var speed by mutableFloatStateOf(1f)
-    var captions by mutableStateOf<String?>(null)
-    var subtitleLanguage by mutableStateOf("English")
-    var captionStyle by mutableStateOf("Transparent Background")
-    var audioTrack by mutableStateOf("English")
     var pictureInPicture by mutableStateOf(false)
     var fullscreen by mutableStateOf(false)
     var scrubbing by mutableStateOf(false)
@@ -115,14 +115,13 @@ data class LiquidVideoPlayerIcons(
     val close: ImageVector = GlassIcons.Close,
     val airPlay: ImageVector = GlassIcons.AirPlay,
     val speed: ImageVector = GlassIcons.Gauge,
-    val captions: ImageVector = GlassIcons.Captions,
     val fullscreen: ImageVector = GlassIcons.Expand,
+    val pictureInPicture: ImageVector = GlassIcons.PictureInPicture,
     val skipBack: ImageVector = GlassIcons.GoBackward,
     val play: ImageVector = GlassIcons.Play,
     val pause: ImageVector = GlassIcons.Pause,
     val skipForward: ImageVector = GlassIcons.GoForward,
     val more: ImageVector = GlassIcons.Ellipsis,
-    val audioTrack: ImageVector = GlassIcons.Waveform,
     val menu: LiquidMenuIcons = LiquidMenuIcons(),
 )
 
@@ -130,60 +129,66 @@ data class LiquidVideoPlayerIcons(
 fun LiquidVideoPlayer(
     state: VideoPlayerState,
     modifier: Modifier = Modifier,
-    captionText: ((language: String) -> String)? = null,
     onClose: (() -> Unit)? = null,
     frame: @Composable BoxScope.() -> Unit,
-) = LiquidVideoPlayer(state, modifier, captionText, onClose, LiquidVideoPlayerIcons(), frame)
+) = LiquidVideoPlayer(state, modifier, onClose, LiquidVideoPlayerIcons(), frame = frame)
 
 /** An iOS 26 AVKit-style player: [frame] is the video surface, sampled as the backdrop of the glass chrome. */
 @Composable
 fun LiquidVideoPlayer(
     state: VideoPlayerState,
     modifier: Modifier = Modifier,
-    captionText: ((language: String) -> String)? = null,
     onClose: (() -> Unit)? = null,
     icons: LiquidVideoPlayerIcons,
+    onControlsVisibleChange: (Boolean) -> Unit = {},
     frame: @Composable BoxScope.() -> Unit,
 ) {
     val backdrop = rememberLayerBackdrop()
     Box(modifier) {
         Box(Modifier.matchParentSize().clipToBounds().layerBackdrop(backdrop), content = frame)
         CompositionLocalProvider(LocalGlassDarkAppearance provides true) {
-            LiquidVideoPlayerControls(state, backdrop, captionText = captionText, onClose = onClose, icons = icons)
+            LiquidVideoPlayerControls(state, backdrop, onClose = onClose, icons = icons, onControlsVisibleChange = onControlsVisibleChange)
         }
     }
 }
 
 /**
- * iOS 26 AVKit-style player chrome over video content. Inline: a fullscreen + AirPlay capsule,
- * skip-back / play-pause / skip-forward glass buttons and a scrubber capsule with a "..." menu
- * (Playback Speed, Audio Track, Subtitles). Fullscreen ([VideoPlayerState.fullscreen]): close and
- * AirPlay buttons, a speed / subtitles capsule (audio tracks live in the subtitles menu) and a full-width scrubber.
- * While scrubbing only the scrubber stays; a tap on the video toggles the chrome, which auto-hides
- * after 3 s while playing.
+ * iOS 26 AVKit-style player chrome over video content, laid out like AVPlayerViewController:
+ * - top leading: close (fullscreen with [onClose]) and a tinted capsule with full screen, Picture in Picture and AirPlay;
+ * - top trailing: [volume], which shows and hides with the rest of the chrome ([onControlsVisibleChange] reports it);
+ * - center: skip back / play-pause / skip forward as regular glass buttons;
+ * - bottom: a tinted scrubber capsule with elapsed / remaining time and a "..." Playback Speed menu.
+ * While scrubbing only the scrubber stays; a tap on the video toggles the chrome, which auto-hides after 3 s while playing.
+ * [controlTint] is the Tinted Liquid Glass color of the capsules.
  */
 @Composable
 fun BoxScope.LiquidVideoPlayerControls(
     state: VideoPlayerState,
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
-    captionText: ((language: String) -> String)? = null,
     onClose: (() -> Unit)? = null,
     skipInterval: Float = 10f,
     icons: LiquidVideoPlayerIcons = LiquidVideoPlayerIcons(),
+    controlTint: Color = LiquidVideoPlayerDefaults.ControlTint,
+    onControlsVisibleChange: (Boolean) -> Unit = {},
+    volume: (@Composable (onInteraction: () -> Unit) -> Unit)? = { onInteraction ->
+        LiquidVolumeControl(state, backdrop, icons = LiquidVolumeIcons(), onInteraction = onInteraction, tint = controlTint)
+    },
 ) {
     var visible by remember { mutableStateOf(true) }
     var lastInteraction by remember { mutableStateOf(0) }
-    var menu by remember { mutableStateOf<PlayerMenu?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
     val alpha by animateFloatAsState(if (visible) 1f else 0f)
     val chromeAlpha by animateFloatAsState(if (state.scrubbing) 0f else 1f)
     val touch = { lastInteraction++; visible = true }
     val full = state.fullscreen
     val density = LocalDensity.current
     var chromeHeight by remember { mutableStateOf(0.dp) }
+    val currentOnVisibleChange by rememberUpdatedState(onControlsVisibleChange)
 
-    LaunchedEffect(visible, state.playing, state.scrubbing, lastInteraction, menu) {
-        if (visible && state.playing && !state.scrubbing && menu == null) {
+    LaunchedEffect(visible) { currentOnVisibleChange(visible) }
+    LaunchedEffect(visible, state.playing, state.scrubbing, lastInteraction, menuOpen) {
+        if (visible && state.playing && !state.scrubbing && !menuOpen) {
             delay(3000)
             visible = false
         }
@@ -192,24 +197,12 @@ fun BoxScope.LiquidVideoPlayerControls(
     Box(
         Modifier
             .matchParentSize()
-            .pointerInput(Unit) { detectTapGestures { if (menu != null) menu = null else visible = !visible } }
+            .pointerInput(Unit) { detectTapGestures { if (menuOpen) menuOpen = false else visible = !visible } }
     )
-    val captionLanguage = state.captions
-    if (captionText != null && captionLanguage != null) {
-        BasicText(
-            captionText(captionLanguage),
-            Modifier
-                .align(Alignment.BottomCenter)
-                .then(if (full) Modifier.cutoutAwarePadding() else Modifier)
-                .padding(bottom = if (full) 76.dp else 56.dp)
-                .background(Color.Black.copy(alpha = if (state.captionStyle == "Default") 0.8f else 0.45f), RoundedRectangle(6.dp))
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-            style = TextStyle(Color.White, (if (full) 17f else 11f).let { if (state.captionStyle == "Large Text") it * 1.35f else it }.sp)
-        )
-    }
     if (alpha == 0f) return
 
     val edge = if (full) 16.dp else 8.dp
+    val barHeight = if (full) 44.dp else 40.dp
     Box(
         modifier
             .matchParentSize()
@@ -218,21 +211,22 @@ fun BoxScope.LiquidVideoPlayerControls(
             .onSizeChanged { chromeHeight = with(density) { it.height.toDp() } }
     ) {
         Box(Modifier.matchParentSize().graphicsLayer { this.alpha = chromeAlpha }) {
-            if (full) {
-                Row(Modifier.align(Alignment.TopStart).padding(edge), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (onClose != null) {
-                        LiquidIconButton(icons.close, "Close", { touch(); onClose() }, backdrop, size = 44.dp, iconSize = 20.dp, iconColor = Color.White, surfaceColor = PlayerGlassFill)
-                    }
-                    LiquidIconButton(icons.airPlay, "AirPlay", { touch() }, backdrop, size = 44.dp, iconSize = 20.dp, iconColor = Color.White, surfaceColor = PlayerGlassFill)
+            // One row, so an expanded volume slider is capped to the room left of the leading controls on narrow players.
+            Row(
+                Modifier.align(Alignment.TopStart).fillMaxWidth().padding(edge),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (full && onClose != null) {
+                    LiquidIconButton(icons.close, "Close", { touch(); onClose() }, backdrop, size = barHeight, iconSize = 18.dp, iconColor = Color.White, tint = controlTint)
                 }
-                LiquidButtonGroup(backdrop, Modifier.align(Alignment.BottomEnd).padding(end = edge, bottom = edge + ScrubberBarFull + 10.dp), height = 42.dp) {
-                    LiquidGroupItem(icons.speed, "Playback speed", { touch(); menu = PlayerMenu.Speed }, color = Color.White)
-                    LiquidGroupItem(icons.captions, "Subtitles", { touch(); menu = PlayerMenu.Subtitles }, color = Color.White)
-                }
-            } else {
-                LiquidButtonGroup(backdrop, Modifier.align(Alignment.TopStart).padding(edge), height = 40.dp) {
-                    LiquidGroupItem(icons.fullscreen, "Full screen", { touch(); state.fullscreen = true }, color = Color.White)
+                LiquidButtonGroup(backdrop, height = barHeight, tint = controlTint) {
+                    if (!full) LiquidGroupItem(icons.fullscreen, "Full screen", { touch(); state.fullscreen = true }, color = Color.White)
+                    LiquidGroupItem(icons.pictureInPicture, "Picture in Picture", { touch(); state.pictureInPicture = !state.pictureInPicture }, color = Color.White)
                     LiquidGroupItem(icons.airPlay, "AirPlay", { touch() }, color = Color.White)
+                }
+                if (volume != null) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { volume(touch) }
                 }
             }
             Row(
@@ -254,7 +248,6 @@ fun BoxScope.LiquidVideoPlayerControls(
                     size = if (full) 92.dp else 76.dp,
                     iconSize = if (full) 54.dp else 44.dp,
                     iconColor = Color.White,
-                    surfaceColor = PlayerGlassFill
                 )
                 SkipButton(icons.skipForward, "Skip forward ${skipInterval.toInt()} seconds", skipInterval, small, backdrop) { touch(); state.skip(skipInterval) }
             }
@@ -265,9 +258,9 @@ fun BoxScope.LiquidVideoPlayerControls(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(edge)
-                .height(if (full) ScrubberBarFull else ScrubberBarInline)
-                .liquidGlassPanel(backdrop, { Capsule() }, containerColor = Color.Black.copy(alpha = 0.1f))
-                .padding(horizontal = if (full) 16.dp else 10.dp),
+                .height(barHeight)
+                .liquidGlass(backdrop, { Capsule() }, tint = controlTint)
+                .padding(horizontal = if (full) 16.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (full) 12.dp else 8.dp)
         ) {
@@ -275,91 +268,46 @@ fun BoxScope.LiquidVideoPlayerControls(
             BasicText(formatTime(state.position), style = timeStyle)
             LiquidScrubber(state, Modifier.weight(1f), thickness = if (full) 8.dp else 6.dp, onInteraction = touch)
             BasicText("\u2212" + formatTime(state.duration - state.position), style = timeStyle)
-            if (!full) {
-                Box(
-                    Modifier
-                        .graphicsLayer { this.alpha = chromeAlpha }
-                        .semantics { contentDescription = "More" }
-                        .clickable(role = Role.Button) { touch(); menu = PlayerMenu.More }
-                        .padding(horizontal = 2.dp)
-                ) { GlassIcon(icons.more, Color.White, Modifier.width(18.dp).height(18.dp)) }
-            }
+            Box(
+                Modifier
+                    .graphicsLayer { this.alpha = chromeAlpha }
+                    .semantics { contentDescription = "More" }
+                    .clickable(role = Role.Button) { touch(); menuOpen = true }
+                    .padding(horizontal = 2.dp)
+            ) { GlassIcon(icons.more, Color.White, Modifier.width(18.dp).height(18.dp)) }
         }
 
-        val close = { menu = null }
-        val speedEntries = listOf(2f, 1.5f, 1.25f, 1f, 0.5f).map { s ->
-            MenuEntry.Action(speedLabel(s), checked = state.speed == s, onClick = { state.speed = s; close() })
-        }
-        val audioEntries = listOf("English", "Japanese").map { t ->
-            MenuEntry.Action(t, checked = state.audioTrack == t, onClick = { state.audioTrack = t; close() })
-        }
-        val subtitleEntries = listOf(
-            MenuEntry.Action("On", checked = state.captions != null, onClick = { state.captions = state.subtitleLanguage; close() }),
-            MenuEntry.Action("Off", checked = state.captions == null, onClick = { state.captions = null; close() }),
-            MenuEntry.Divider,
-            MenuEntry.Submenu(
-                "Language",
-                entries = listOf("English", "Japanese").map { l ->
-                    MenuEntry.Action(l, checked = state.subtitleLanguage == l, onClick = {
-                        state.subtitleLanguage = l
-                        state.captions = l
-                        close()
-                    })
-                },
-                subtitle = state.subtitleLanguage
-            ),
-            MenuEntry.Submenu(
-                "Style",
-                entries = CaptionStyles.map { st ->
-                    MenuEntry.Action(st, checked = state.captionStyle == st, onClick = { state.captionStyle = st; close() })
-                },
-                subtitle = state.captionStyle
-            ),
-        ) + if (full) listOf(MenuEntry.Submenu("Audio Track", icons.audioTrack, audioEntries, subtitle = state.audioTrack)) else emptyList()
-        val (entries, header) = when (menu) {
-            PlayerMenu.Speed -> speedEntries to "Playback Speed"
-            PlayerMenu.Audio -> audioEntries to "Audio Track"
-            PlayerMenu.Subtitles -> subtitleEntries to "Subtitles"
-            PlayerMenu.More, null -> listOf(
-                MenuEntry.Submenu("Playback Speed", icons.speed, speedEntries),
-                MenuEntry.Submenu("Audio Track", icons.audioTrack, audioEntries),
-                MenuEntry.Submenu("Subtitles", icons.captions, subtitleEntries),
-            ) to null
-        }
-        val bottomGap = edge + (if (full) ScrubberBarFull + 10.dp else ScrubberBarInline + 4.dp)
-        val menuMaxHeight = (chromeHeight - bottomGap - edge).coerceAtLeast(120.dp)
+        val close = { menuOpen = false }
+        val bottomGap = edge + barHeight + 4.dp
         LiquidMenu(
-            modifier = Modifier.heightIn(max = menuMaxHeight),
-            expanded = menu != null,
+            modifier = Modifier.heightIn(max = (chromeHeight - bottomGap - edge).coerceAtLeast(120.dp)),
+            expanded = menuOpen,
             onDismissRequest = close,
             backdrop = backdrop,
-            entries = entries,
+            entries = listOf(2f, 1.5f, 1.25f, 1f, 0.5f).map { s ->
+                MenuEntry.Action(speedLabel(s), checked = state.speed == s, onClick = { state.speed = s; close() })
+            },
             // Stays inside the player: Compose does not deliver touches outside a parent's bounds.
             alignment = Alignment.BottomEnd,
             offset = DpOffset(-edge, -bottomGap),
             transformOrigin = TransformOrigin(1f, 1f),
             width = 250.dp,
-            header = header,
+            header = "Playback Speed",
             icons = icons.menu,
         )
     }
 }
 
-private enum class PlayerMenu { More, Speed, Audio, Subtitles }
-
-private val CaptionStyles = listOf("Transparent Background", "Default", "Large Text")
-
-private val ScrubberBarInline = 40.dp
-private val ScrubberBarFull = 44.dp
-
-/** AVKit's player buttons sit on a faint white fill that lifts them off dark video. */
-private val PlayerGlassFill = Color.White.copy(alpha = 0.08f)
+object LiquidVideoPlayerDefaults {
+    /** The dark tint AVKit lays over its control capsules so they read on bright video. */
+    val ControlTint = Color.Black.copy(alpha = 0.32f)
+}
 
 /** AVKit gobackward.10 / goforward.10: circular arrow glass button with the interval drawn inside. */
 @Composable
 private fun SkipButton(icon: ImageVector, description: String, interval: Float, size: Dp, backdrop: Backdrop, onClick: () -> Unit) {
     Box(contentAlignment = Alignment.Center) {
-        LiquidIconButton(icon, description, onClick, backdrop, size = size, iconSize = size * 0.58f, iconColor = Color.White, surfaceColor = PlayerGlassFill)
+        LiquidIconButton(icon, description, onClick, backdrop, size = size, iconSize = size * 0.58f, iconColor = Color.White)
         BasicText(
             interval.toInt().toString(),
             Modifier.padding(top = 2.dp).clearAndSetSemantics {},
@@ -420,6 +368,7 @@ fun LiquidVolumeControl(
     modifier: Modifier = Modifier,
     icons: LiquidVolumeIcons,
     onInteraction: () -> Unit = {},
+    tint: Color = Color.Unspecified,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val width by animateFloatAsState(if (expanded) 180f else 44f)
@@ -427,7 +376,7 @@ fun LiquidVolumeControl(
         modifier
             .width(width.dp)
             .height(44.dp)
-            .liquidGlass(backdrop, { Capsule() }),
+            .liquidGlass(backdrop, { Capsule() }, tint = tint),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
