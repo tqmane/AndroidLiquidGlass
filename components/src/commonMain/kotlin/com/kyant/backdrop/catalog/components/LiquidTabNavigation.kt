@@ -141,7 +141,7 @@ fun LiquidTopTabBar(
     tabs: List<LiquidTabItem>,
     selectedKey: String,
     onSelect: (String) -> Unit,
-    backdrop: Backdrop,
+    backdrop: Backdrop?,
     modifier: Modifier = Modifier,
     onToggleSidebar: (() -> Unit)? = null,
     selectedColor: Color = GlassColors.accent(),

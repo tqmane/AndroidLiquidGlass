@@ -2,6 +2,7 @@ package com.kyant.backdrop.catalog.components
 
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
@@ -66,7 +67,7 @@ import kotlin.math.sign
 fun LiquidBottomTabs(
     selectedTabIndex: () -> Int,
     onTabSelected: (index: Int) -> Unit,
-    backdrop: Backdrop,
+    backdrop: Backdrop?,
     tabsCount: Int,
     modifier: Modifier = Modifier,
     accentColor: Color = GlassColors.accent(),
@@ -85,6 +86,9 @@ fun LiquidBottomTabs(
         else Color(0xFF121212).copy(0.4f)
 
     val tabsBackdrop = rememberLayerBackdrop()
+    // No backdrop: opaque bar and pill without lenses, like iOS with Reduce Transparency on.
+    val solidBar = if (isLightTheme) Color(0xFFF9F9F9) else Color(0xFF1C1C1E)
+    val solidPill = if (isLightTheme) Color(0xFFE3E3E8) else Color(0xFF3A3A3C)
 
     BoxWithConstraints(
         modifier,
@@ -211,7 +215,11 @@ fun LiquidBottomTabs(
                 .graphicsLayer {
                     translationX = panelOffset
                 }
-                .drawBackdrop(
+                .then(if (backdrop == null) Modifier.graphicsLayer {
+                    val scale = lerp(1f, 1f + 16f.dp.toPx() / size.width, dampedDragAnimation.pressProgress)
+                    scaleX = scale
+                    scaleY = scale
+                }.background(solidBar, Capsule()) else Modifier.drawBackdrop(
                     backdrop = backdrop,
                     shape = { Capsule() },
                     effects = {
@@ -227,8 +235,8 @@ fun LiquidBottomTabs(
                         scaleY = scale
                     },
                     onDrawSurface = { if (isLightTheme) drawRect(containerColor) else drawDarkGlass(1f) }
-                )
-                .then(interactiveHighlight.modifier)
+                ))
+                .then(if (backdrop == null) Modifier else interactiveHighlight.modifier)
                 .height(height)
                 .fillMaxWidth()
                 .padding(4f.dp),
@@ -253,7 +261,7 @@ fun LiquidBottomTabs(
                     .graphicsLayer {
                         translationX = panelOffset
                     }
-                    .drawBackdrop(
+                    .then(if (backdrop == null) Modifier else Modifier.drawBackdrop(
                         backdrop = backdrop,
                         shape = { Capsule() },
                         effects = {
@@ -272,8 +280,8 @@ fun LiquidBottomTabs(
                             }
                         },
                         onDrawSurface = { if (isLightTheme) drawRect(containerColor) else drawDarkGlass(1f) }
-                    )
-                    .then(interactiveHighlight.modifier)
+                    ))
+                    .then(if (backdrop == null) Modifier else interactiveHighlight.modifier)
                     .height(pillHeight)
                     .fillMaxWidth()
                     .padding(horizontal = 4f.dp)
@@ -295,7 +303,15 @@ fun LiquidBottomTabs(
                 }
                 .then(interactiveHighlight.gestureModifier)
                 .then(dampedDragAnimation.modifier)
-                .drawBackdrop(
+                .then(if (backdrop == null) Modifier.graphicsLayer {
+                    scaleX = dampedDragAnimation.scaleX
+                    scaleY = dampedDragAnimation.scaleY
+                }.background(solidPill, Capsule()).drawBackdrop(
+                    backdrop = tabsBackdrop,
+                    shape = { Capsule() },
+                    effects = {},
+                    onDrawSurface = {}
+                ) else Modifier.drawBackdrop(
                     backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
                     shape = { Capsule() },
                     effects = {
@@ -339,7 +355,7 @@ fun LiquidBottomTabs(
                         )
                         drawRect(Color.Black.copy(alpha = 0.03f * progress))
                     }
-                )
+                ))
                 .height(pillHeight)
                 .layout { measurable, constraints ->
                     val w = widthAt(dampedDragAnimation.value).fastRoundToInt()
