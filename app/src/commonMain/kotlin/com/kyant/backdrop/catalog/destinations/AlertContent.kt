@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.geometry.Rect
 import com.kyant.backdrop.catalog.BackdropDemoScaffold
@@ -28,6 +29,9 @@ import com.kyant.shapes.RoundedRectangle
 @Composable
 fun AlertContent() {
     BackdropDemoScaffold { backdrop ->
+        // Overlays refract the page under them (rows, buttons), not just the wallpaper, as on iOS 26.
+        val pageBackdrop = rememberLayerBackdrop()
+        val overlayBackdrop = rememberCombinedBackdrop(backdrop, pageBackdrop)
         var two by remember { mutableStateOf(false) }
         var three by remember { mutableStateOf(false) }
         var one by remember { mutableStateOf(false) }
@@ -40,7 +44,7 @@ fun AlertContent() {
         var sheetAnchor by remember { mutableStateOf<Rect?>(null) }
         // Scrolls and clears the scaffold's bottom "Pick an image" button on short (landscape) windows.
         Column(
-            Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(vertical = 88.dp),
+            Modifier.layerBackdrop(pageBackdrop).verticalScroll(rememberScrollState()).safeDrawingPadding().padding(vertical = 88.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -51,27 +55,27 @@ fun AlertContent() {
             DemoButton("Alert, login", backdrop) { login = true }
             Box(Modifier.contextMenuAnchor { sheetAnchor = it }) { DemoButton("Action sheet", backdrop) { sheet = true } }
         }
-        LiquidAlert(one, { one = false }, backdrop, "Saved", "Your changes were saved.", listOf(AlertAction("OK", AlertActionStyle.Preferred)))
+        LiquidAlert(one, { one = false }, overlayBackdrop, "Saved", "Your changes were saved.", listOf(AlertAction("OK", AlertActionStyle.Preferred)))
         LiquidAlert(
-            two, { two = false }, backdrop, "Turn on notifications?", "Get notified when new episodes are available.",
+            two, { two = false }, overlayBackdrop, "Turn on notifications?", "Get notified when new episodes are available.",
             listOf(AlertAction("Not Now", AlertActionStyle.Cancel), AlertAction("Turn On", AlertActionStyle.Preferred))
         )
         LiquidAlert(
-            three, { three = false }, backdrop, "Delete this item?", "This action cannot be undone.",
+            three, { three = false }, overlayBackdrop, "Delete this item?", "This action cannot be undone.",
             listOf(AlertAction("Delete", AlertActionStyle.Destructive), AlertAction("Archive"), AlertAction("Cancel", AlertActionStyle.Cancel))
         )
         LiquidAlert(
-            rename, { rename = false }, backdrop, "Enter Name", "Enter a name to continue.",
+            rename, { rename = false }, overlayBackdrop, "Enter Name", "Enter a name to continue.",
             listOf(AlertAction("Cancel", AlertActionStyle.Cancel), AlertAction("OK")),
             textFields = listOf(AlertTextField(name, { name = it }, "Name"))
         )
         LiquidAlert(
-            login, { login = false }, backdrop, "Log In", "Enter your username and password.",
+            login, { login = false }, overlayBackdrop, "Log In", "Enter your username and password.",
             listOf(AlertAction("Cancel", AlertActionStyle.Cancel), AlertAction("OK")),
             textFields = listOf(AlertTextField(user, { user = it }, "Username"), AlertTextField(password, { password = it }, "Password", secure = true))
         )
         LiquidActionSheet(
-            sheet, { sheet = false }, backdrop, "Photo", "Choose what to do with this photo.",
+            sheet, { sheet = false }, overlayBackdrop, "Photo", "Choose what to do with this photo.",
             listOf(AlertAction("Share"), AlertAction("Duplicate"), AlertAction("Delete", AlertActionStyle.Destructive), AlertAction("Cancel", AlertActionStyle.Cancel)),
             anchorBounds = sheetAnchor
         )

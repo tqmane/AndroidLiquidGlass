@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.dismiss
@@ -140,6 +141,23 @@ fun BoxScope.LiquidGlassPopup(
     dim: Boolean = false,
     paneTitle: String = "Menu",
     content: @Composable ColumnScope.(panelBackdrop: Backdrop) -> Unit,
+) = LiquidGlassPopupFrame(visible, onDismissRequest, backdrop, alignment, modifier, offset, transformOrigin, cornerRadius, dim, paneTitle, true, content)
+
+/** [LiquidGlassPopup] whose panel glass is drawn by [content] itself when [glass] is false (stacked menus). */
+@Composable
+internal fun BoxScope.LiquidGlassPopupFrame(
+    visible: Boolean,
+    onDismissRequest: () -> Unit,
+    backdrop: Backdrop,
+    alignment: Alignment,
+    modifier: Modifier,
+    offset: DpOffset,
+    transformOrigin: TransformOrigin,
+    cornerRadius: Dp,
+    dim: Boolean,
+    paneTitle: String,
+    glass: Boolean,
+    content: @Composable ColumnScope.(panelBackdrop: Backdrop) -> Unit,
 ) {
     BackHandler(visible) { onDismissRequest() }
     val panelBackdrop = rememberLayerBackdrop()
@@ -180,7 +198,7 @@ fun BoxScope.LiquidGlassPopup(
                     // Per-draw alpha: an offscreen alpha layer drops the glass outline clip and flashes a rectangle.
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 }
-                .liquidGlassPanel(backdrop, { RoundedRectangle(cornerRadius) }, exportedBackdrop = panelBackdrop)
+                .then(if (glass) Modifier.liquidGlassPanel(backdrop, { RoundedRectangle(cornerRadius) }, exportedBackdrop = panelBackdrop) else Modifier)
                 .clickable(interactionSource = null, indication = null) {}
         ) { content(panelBackdrop) }
     }
@@ -202,7 +220,7 @@ fun BoxScope.LiquidMenu(
     icons: LiquidMenuIcons = LiquidMenuIcons(),
     checkmarkPlacement: CheckmarkPlacement = CheckmarkPlacement.Icon,
 ) {
-    LiquidGlassPopup(
+    LiquidGlassPopupFrame(
         visible = expanded,
         onDismissRequest = onDismissRequest,
         backdrop = backdrop,
@@ -210,14 +228,19 @@ fun BoxScope.LiquidMenu(
         modifier = modifier.width(width),
         offset = offset,
         transformOrigin = transformOrigin,
+        cornerRadius = 26.dp,
+        dim = false,
+        paneTitle = "Menu",
+        glass = false,
     ) {
-        StackedMenuContent(entries, header, onDismissRequest, icons, checkmarkPlacement)
+        StackedMenuContent(entries, header, onDismissRequest, icons, checkmarkPlacement, backdrop, 26.dp)
     }
 }
 
 /**
- * Menu rows with iOS 26 submenus: a submenu opens as its own glass panel over the row that opened it while the
- * parent stays behind, dimmed and refracted through the new panel; a tap on the parent (or the back row) closes it.
+ * Menu rows in their own Liquid Glass panel, with iOS 26 submenus: a submenu opens as another panel of the same
+ * glass and full width over the row that opened it, headed by that row; the parent stays behind, shrunk slightly
+ * and faded, so the submenu stands just outside it. A tap on the parent (or the header row) closes it.
  */
 @Composable
 internal fun StackedMenuContent(
@@ -226,6 +249,8 @@ internal fun StackedMenuContent(
     onDismissRequest: () -> Unit,
     icons: LiquidMenuIcons,
     checkmarkPlacement: CheckmarkPlacement,
+    backdrop: Backdrop,
+    cornerRadius: Dp,
 ) {
     val stack = remember { mutableStateListOf<MenuEntry.Submenu>() }
     val tops = remember { mutableStateMapOf<MenuEntry.Submenu, Float>() }
@@ -240,16 +265,19 @@ internal fun StackedMenuContent(
     val rowModifier: (MenuEntry.Submenu) -> Modifier = { sub -> Modifier.onGloballyPositioned { rows[sub] = it } }
     Layout(
         content = {
-            MenuLevel(stack.isNotEmpty(), { stack.removeAt(stack.lastIndex) }) {
+            MenuLevel(stack.isNotEmpty(), { stack.removeAt(stack.lastIndex) }, backdrop, cornerRadius) {
                 if (header != null) MenuSectionTitle(header)
                 MenuEntries(entries, onDismissRequest, icons, checkmarkPlacement, sectionAfterHeader = header != null, rowModifier, open)
             }
             stack.forEachIndexed { level, sub ->
                 key(level, sub) {
-                    SubmenuPanel(level < stack.lastIndex, { while (stack.size > level) stack.removeAt(stack.lastIndex) }) {
+                    SubmenuPanel(level < stack.lastIndex, { while (stack.size > level) stack.removeAt(stack.lastIndex) }, backdrop, cornerRadius) {
                         MenuRow(
                             title = sub.title,
-                            icon = icons.back,
+                            icon = sub.icon,
+                            iconColor = sub.iconTint,
+                            trailing = icons.back,
+                            trailingColor = GlassColors.label(),
                             color = GlassColors.label(),
                             bold = true,
                             gutter = checkmarkPlacement == CheckmarkPlacement.Gutter,
@@ -267,10 +295,12 @@ internal fun StackedMenuContent(
         val base = measurables.first().measure(loose)
         val panels = measurables.drop(1).map { it.measure(loose.copy(minWidth = base.width, maxWidth = base.width)) }
         val height = (listOf(base.height) + panels.map { it.height }).max().coerceIn(constraints.minHeight, constraints.maxHeight)
+        // The header row lands where the row that opened the submenu was.
+        val headerInset = MenuLevelPadding.roundToPx()
         layout(base.width, height) {
             base.place(0, 0)
             panels.forEachIndexed { i, panel ->
-                val top = tops[stack.getOrNull(i)] ?: 0f
+                val top = (tops[stack.getOrNull(i)] ?: 0f) - headerInset
                 panel.place(0, top.roundToInt().coerceIn(0, (height - panel.height).coerceAtLeast(0)))
             }
         }
@@ -284,16 +314,31 @@ private val CoveredLevel = Modifier
     .focusGroup()
     .focusProperties { onEnter = { cancelFocusChange() } }
 
+private val MenuLevelPadding = 8.dp
+
+/** A level's glass: one covered by a submenu shrinks a little and its rows fade, as on iOS 26. */
 @Composable
-private fun MenuLevel(covered: Boolean, onUncover: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val dim by animateFloatAsState(if (covered) 0.35f else 1f, spring(1f, 500f))
+private fun Modifier.menuLevelGlass(covered: Boolean, backdrop: Backdrop, cornerRadius: Dp, layer: GraphicsLayerScope.() -> Unit = {}): Modifier {
+    val cover by animateFloatAsState(if (covered) 1f else 0f, spring(0.9f, 500f))
+    return graphicsLayer {
+        layer()
+        val s = lerp(1f, 0.97f, cover)
+        scaleX *= s
+        scaleY *= s
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+    }.liquidGlassPanel(backdrop, { RoundedRectangle(cornerRadius) })
+}
+
+@Composable
+private fun MenuLevelRows(covered: Boolean, onUncover: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val fade by animateFloatAsState(if (covered) 0.4f else 1f, spring(1f, 500f))
     Box {
         Column(
             Modifier
-                .graphicsLayer { alpha = dim }
+                .graphicsLayer { alpha = fade }
                 .then(if (covered) CoveredLevel else Modifier)
                 .verticalScroll(rememberScrollState())
-                .padding(vertical = 8.dp),
+                .padding(vertical = MenuLevelPadding),
             content = content
         )
         if (covered) Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null, onClick = onUncover))
@@ -301,37 +346,28 @@ private fun MenuLevel(covered: Boolean, onUncover: () -> Unit, content: @Composa
 }
 
 @Composable
-private fun SubmenuPanel(covered: Boolean, onUncover: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+private fun MenuLevel(covered: Boolean, onUncover: () -> Unit, backdrop: Backdrop, cornerRadius: Dp, content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.menuLevelGlass(covered, backdrop, cornerRadius).clickable(interactionSource = null, indication = null) {}) {
+        MenuLevelRows(covered, onUncover, content)
+    }
+}
+
+@Composable
+private fun SubmenuPanel(covered: Boolean, onUncover: () -> Unit, backdrop: Backdrop, cornerRadius: Dp, content: @Composable ColumnScope.() -> Unit) {
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(0.82f, 520f)) }
-    val dim by animateFloatAsState(if (covered) 0.35f else 1f, spring(1f, 500f))
-    // Translucent, so the dimmed parent rows still show through the stacked panel as on iOS 26.
-    val isLight = !isGlassDark()
     Box(
         Modifier
-            .graphicsLayer {
+            .menuLevelGlass(covered, backdrop, cornerRadius) {
                 val p = appear.value
                 transformOrigin = TransformOrigin(0.5f, 0f)
                 scaleX = lerp(0.94f, 1f, p)
                 scaleY = lerp(0.8f, 1f, p)
                 alpha = p.coerceIn(0f, 1f)
-                compositingStrategy = CompositingStrategy.ModulateAlpha
             }
-            .padding(horizontal = 4.dp)
-            .shadow(24.dp, RoundedRectangle(22.dp), ambientColor = Color.Black.copy(alpha = 0.2f), spotColor = Color.Black.copy(alpha = 0.2f))
-            .clip(RoundedRectangle(22.dp))
-            .background(if (isLight) Color(0xFFFAFAFA).copy(alpha = 0.9f) else Color(0xFF2C2C2E).copy(alpha = 0.92f))
             .clickable(interactionSource = null, indication = null) {}
     ) {
-        Column(
-            Modifier
-                .graphicsLayer { alpha = dim }
-                .then(if (covered) CoveredLevel else Modifier)
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 8.dp),
-            content = content
-        )
-        if (covered) Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null, onClick = onUncover))
+        MenuLevelRows(covered, onUncover, content)
     }
 }
 
@@ -420,6 +456,7 @@ private fun MenuRow(
     iconColor: Color? = null,
     subtitle: String? = null,
     trailing: ImageVector? = null,
+    trailingColor: Color? = null,
     enabled: Boolean = true,
     bold: Boolean = false,
     gutter: Boolean = false,
@@ -459,7 +496,7 @@ private fun MenuRow(
             }
         }
         if (trailing != null) {
-            GlassIcon(trailing, GlassColors.secondaryLabel(), Modifier.size(14.dp))
+            GlassIcon(trailing, trailingColor ?: GlassColors.secondaryLabel(), Modifier.size(14.dp))
         }
     }
 }
