@@ -410,59 +410,63 @@ private fun FlashlightControl(
     ) {
         val w = size.width
         val h = size.height
-        val o = Offset(w / 2, h * 0.64f)
-        val rMax = h * 0.5f
-        val rBeam = rMax * (0.45f + 0.4f * brightness)
-        val maxDeg = 52f
-        val beamDeg = 18f + 32f * beam
+        val o = Offset(w / 2, h * 0.68f)
+        val rMax = h * 0.43f
+        val rBeam = rMax * (0.42f + 0.3f * brightness)
+        val maxDeg = 50f
+        val beamDeg = 20f + 26f * beam
         fun at(deg: Float, r: Float): Offset {
             val a = deg * (PI.toFloat() / 180f)
             return Offset(o.x + r * sin(a), o.y - r * cos(a))
         }
-        // Cone of light.
+        // Soft cone of light: stacked wedges fade its edges like the iOS bloom.
         if (brightness > 0f) {
-            val cone = Path().apply {
-                moveTo(o.x, o.y)
-                arcTo(Rect(o, rBeam * 1.05f), -90f - beamDeg, 2 * beamDeg, false)
-                close()
+            repeat(5) { k ->
+                val spread = beamDeg * (0.7f + 0.22f * k)
+                val reach = rBeam * (1.25f + 0.08f * k)
+                val cone = Path().apply {
+                    moveTo(o.x, o.y)
+                    arcTo(Rect(o, reach), -90f - spread, 2 * spread, false)
+                    close()
+                }
+                drawPath(cone, Brush.radialGradient(listOf(Beam.copy(alpha = 0.22f * brightness), Beam.copy(alpha = 0.07f * brightness), Color.Transparent), o, reach))
             }
-            drawPath(cone, Brush.radialGradient(listOf(Beam.copy(alpha = 0.55f * brightness), Beam.copy(alpha = 0.12f * brightness), Color.Transparent), o, rBeam * 1.05f))
-            drawCircle(Brush.radialGradient(listOf(Beam.copy(alpha = 0.7f * brightness), Color.Transparent), o, h * 0.14f), h * 0.14f, o)
+            drawCircle(Brush.radialGradient(listOf(Beam.copy(alpha = 0.75f * brightness), Beam.copy(alpha = 0.2f * brightness), Color.Transparent), o, h * 0.16f), h * 0.16f, o)
         }
         // Farthest reach.
         var deg = -maxDeg
         while (deg <= maxDeg + 0.1f) {
-            drawCircle(Color.White.copy(alpha = 0.55f), 1.4.dp.toPx(), at(deg, rMax))
-            deg += 4.4f
+            drawCircle(Color.White.copy(alpha = 0.5f), 1.2.dp.toPx(), at(deg, rMax))
+            deg += 4.2f
         }
         // Current beam.
         drawArc(
             Beam.copy(alpha = if (brightness > 0f) 0.95f else 0.35f), -90f - beamDeg, 2 * beamDeg, false,
-            Offset(o.x - rBeam, o.y - rBeam), Size(2 * rBeam, 2 * rBeam), style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round)
+            Offset(o.x - rBeam, o.y - rBeam), Size(2 * rBeam, 2 * rBeam), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
         )
-        // Brightness mark beside the beam's trailing end.
-        val sun = at(beamDeg + 12f, rBeam * 0.82f)
-        drawCircle(Color.White.copy(alpha = 0.8f), 5.dp.toPx(), sun, style = Stroke(1.3.dp.toPx()))
+        // Brightness mark just past the beam's trailing end.
+        val sun = at(beamDeg + 16f, rBeam * 0.72f)
+        drawCircle(Color.White.copy(alpha = 0.75f), 4.dp.toPx(), sun, style = Stroke(1.2.dp.toPx()))
         repeat(8) { k ->
             val a = k * PI.toFloat() / 4f
-            drawCircle(Color.White.copy(alpha = 0.8f), 1.2.dp.toPx(), sun + Offset(cos(a), sin(a)) * 9.dp.toPx())
+            drawCircle(Color.White.copy(alpha = 0.75f), 1.dp.toPx(), sun + Offset(cos(a), sin(a)) * 7.5.dp.toPx())
         }
-        // Flashlight.
+        // Flashlight: a head band over a slim rounded body.
         val bodyColor = if (brightness > 0f) Beam else Color(0xFF8E8E93)
-        val headW = 36.dp.toPx()
-        val top = o.y + 14.dp.toPx()
-        drawRoundRect(bodyColor, Offset(o.x - headW / 2, top), Size(headW, 10.dp.toPx()), CornerRadius(3.dp.toPx()))
-        val bodyTop = top + 13.dp.toPx()
+        val headW = 26.dp.toPx()
+        val top = o.y + 10.dp.toPx()
+        drawRoundRect(bodyColor, Offset(o.x - headW / 2, top), Size(headW, 6.dp.toPx()), CornerRadius(2.dp.toPx()))
+        val bodyTop = top + 9.dp.toPx()
         drawPath(
             Path().apply {
                 moveTo(o.x - headW / 2, bodyTop)
                 lineTo(o.x + headW / 2, bodyTop)
-                lineTo(o.x + 11.dp.toPx(), bodyTop + 14.dp.toPx())
-                lineTo(o.x - 11.dp.toPx(), bodyTop + 14.dp.toPx())
+                lineTo(o.x + 8.dp.toPx(), bodyTop + 12.dp.toPx())
+                lineTo(o.x - 8.dp.toPx(), bodyTop + 12.dp.toPx())
                 close()
             },
             bodyColor
         )
-        drawRoundRect(bodyColor, Offset(o.x - 11.dp.toPx(), bodyTop + 12.dp.toPx()), Size(22.dp.toPx(), 46.dp.toPx()), CornerRadius(5.dp.toPx()))
+        drawRoundRect(bodyColor, Offset(o.x - 8.dp.toPx(), bodyTop + 10.dp.toPx()), Size(16.dp.toPx(), 38.dp.toPx()), CornerRadius(4.dp.toPx()))
     }
 }
