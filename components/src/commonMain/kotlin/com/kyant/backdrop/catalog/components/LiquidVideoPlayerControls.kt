@@ -211,8 +211,9 @@ fun BoxScope.LiquidVideoPlayerControls(
             .onSizeChanged { chromeHeight = with(density) { it.height.toDp() } }
     ) {
         Box(Modifier.matchParentSize().graphicsLayer { this.alpha = chromeAlpha }) {
+            // One row, so an expanded volume slider is capped to the room left of the leading controls on narrow players.
             Row(
-                Modifier.align(Alignment.TopStart).padding(edge),
+                Modifier.align(Alignment.TopStart).fillMaxWidth().padding(edge),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -224,9 +225,9 @@ fun BoxScope.LiquidVideoPlayerControls(
                     LiquidGroupItem(icons.pictureInPicture, "Picture in Picture", { touch(); state.pictureInPicture = !state.pictureInPicture }, color = Color.White)
                     LiquidGroupItem(icons.airPlay, "AirPlay", { touch() }, color = Color.White)
                 }
-            }
-            if (volume != null) {
-                Box(Modifier.align(Alignment.TopEnd).padding(edge)) { volume(touch) }
+                if (volume != null) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { volume(touch) }
+                }
             }
             Row(
                 Modifier.align(Alignment.Center),
