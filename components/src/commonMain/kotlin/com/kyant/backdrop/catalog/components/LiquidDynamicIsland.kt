@@ -90,7 +90,7 @@ object LiquidDynamicIslandDefaults {
     val MinimalGap: Dp = 10.dp
     val ExpandedInset: Dp = 14.dp
     val ExpandedCornerRadius: Dp = 44.dp
-    val ExpandedPadding: Dp = 20.dp
+    val ExpandedPadding: Dp = 24.dp
 }
 
 /**
@@ -114,6 +114,9 @@ fun BoxScope.LiquidDynamicIsland(
     contentDescription: String = "Dynamic Island",
     compactSideWidth: Dp? = null,
     expandedHeight: Dp = 160.dp,
+    expandedWidth: Dp? = null,
+    expandedCornerRadius: Dp = LiquidDynamicIslandDefaults.ExpandedCornerRadius,
+    expandedCenterWidth: Dp = LiquidDynamicIslandDefaults.IdleWidth - 12.dp,
     compactLeading: @Composable BoxScope.() -> Unit = {},
     compactTrailing: @Composable BoxScope.() -> Unit = {},
     minimal: @Composable BoxScope.() -> Unit = {},
@@ -172,7 +175,8 @@ fun BoxScope.LiquidDynamicIsland(
                 val idleW = d.IdleWidth.toPx()
                 val side = compactSideWidth?.toPx() ?: (maxOf(leadingPx, trailingPx) + d.CompactSidePadding.toPx())
                 val compactW = idleW + 2 * side
-                val expandedW = (constraints.maxWidth - 2 * d.ExpandedInset.toPx()).coerceAtLeast(compactW)
+                val fullW = constraints.maxWidth - 2 * d.ExpandedInset.toPx()
+                val expandedW = (expandedWidth?.toPx()?.coerceAtMost(fullW) ?: fullW).coerceAtLeast(compactW)
                 val miniExtra = d.MinimalLeadingWidth.toPx() * m
                 val w = lerp(lerp(idleW, compactW, c), expandedW, e) + miniExtra
                 val h = lerp(d.Height.toPx(), expandedHeight.toPx(), e)
@@ -185,7 +189,7 @@ fun BoxScope.LiquidDynamicIsland(
             .drawBehind {
                 // iOS rims the island with a faint light halo over dark wallpapers.
                 if (dark) {
-                    val r = lerp(d.Height.toPx() / 2f, d.ExpandedCornerRadius.toPx(), expand.value)
+                    val r = lerp(d.Height.toPx() / 2f, expandedCornerRadius.toPx(), expand.value)
                     val sw = 1.5.dp.toPx()
                     drawRoundRect(
                         Color.White.copy(alpha = 0.05f),
@@ -202,7 +206,7 @@ fun BoxScope.LiquidDynamicIsland(
                 scaleX = s
                 scaleY = s
                 transformOrigin = TransformOrigin(0.5f, 0f)
-                val r = lerp(d.Height.toPx() / 2f, d.ExpandedCornerRadius.toPx(), expand.value)
+                val r = lerp(d.Height.toPx() / 2f, expandedCornerRadius.toPx(), expand.value)
                 shape = RoundedRectangle(r.toDp())
                 clip = true
                 // The expanded card floats over the wallpaper with a soft shadow.
@@ -284,11 +288,11 @@ fun BoxScope.LiquidDynamicIsland(
                     scaleX = s
                     scaleY = s
                     transformOrigin = TransformOrigin(0.5f, 0f)
-                }.blur(12.dp * (1f - expandedAlpha)).padding(horizontal = d.ExpandedPadding, vertical = 14.dp)
+                }.blur(12.dp * (1f - expandedAlpha)).padding(start = d.ExpandedPadding, end = d.ExpandedPadding, top = 17.dp, bottom = 14.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart, content = expandedLeading)
-                    Box(Modifier.width(d.IdleWidth - 12.dp), contentAlignment = Alignment.Center, content = expandedCenter)
+                    Box(Modifier.width(expandedCenterWidth), contentAlignment = Alignment.Center, content = expandedCenter)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd, content = expandedTrailing)
                 }
                 Spacer(Modifier.height(8.dp))
