@@ -120,9 +120,15 @@ enum class CheckmarkPlacement {
     /** The checkmark replaces the row's icon. */
     Icon,
 
-    /** A leading gutter holds the checkmark and the row keeps its icon, like an iOS 26 Picker menu (sort order). */
+    /**
+     * A leading gutter holds the checkmark and the row keeps its icon, like an iOS 26 Picker menu (sort order). Only a
+     * panel with a checked row gets the gutter, so a parent menu of plain actions stays aligned without one.
+     */
     Gutter,
 }
+
+private fun List<MenuEntry>.hasGutter(placement: CheckmarkPlacement) =
+    placement == CheckmarkPlacement.Gutter && any { it is MenuEntry.Action && it.checked }
 
 /** How a [MenuEntry.Submenu] opens. */
 enum class SubmenuPresentation {
@@ -368,7 +374,7 @@ internal fun StackedMenuContent(
                             trailingColor = GlassColors.label(),
                             color = GlassColors.label(),
                             bold = true,
-                            gutter = checkmarkPlacement == CheckmarkPlacement.Gutter,
+                            gutter = sub.entries.hasGutter(checkmarkPlacement),
                             onClick = { submenus.closeFrom(level) }
                         )
                         MenuDivider()
@@ -584,7 +590,7 @@ internal fun MenuEntries(
     onOpenSubmenu: (MenuEntry.Submenu) -> Unit,
     highlightedSubmenu: MenuEntry.Submenu? = null,
 ) {
-    val gutter = checkmarkPlacement == CheckmarkPlacement.Gutter
+    val gutter = entries.hasGutter(checkmarkPlacement)
     entries.forEachIndexed { index, entry ->
         when (entry) {
             is MenuEntry.Action -> MenuRow(
