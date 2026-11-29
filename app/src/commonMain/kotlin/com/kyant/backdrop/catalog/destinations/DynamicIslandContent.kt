@@ -80,6 +80,7 @@ private val Yellow = Color(0xFFFFD60A)
 private val Pink = Color(0xFFFF375F)
 private val White = Color.White
 private val Gray = Color(0xFF8E8E93)
+private val Teal = Color(0xFF00D1C1)
 
 @Composable
 fun DynamicIslandContent() {
@@ -154,34 +155,26 @@ fun DynamicIslandContent() {
             onPresentationChange = { presentation = if (it == DynamicIslandPresentation.Compact && d == IslandDemo.TwoActivities) DynamicIslandPresentation.Minimal else it },
             onClick = { lastTap = if (d != null) "Tapped the island: opens ${d.title}" else "" },
             expandedHeight = when (d) {
-                IslandDemo.Silent, IslandDemo.Charging -> 72.dp
-                IslandDemo.Call, IslandDemo.Recording -> 96.dp
-                IslandDemo.Flashlight -> 130.dp
-                else -> 176.dp
+                IslandDemo.Silent, IslandDemo.Charging -> 64.dp
+                IslandDemo.Call, IslandDemo.Recording -> 80.dp
+                IslandDemo.Flashlight -> 112.dp
+                IslandDemo.Delivery -> 102.dp
+                IslandDemo.Timer, IslandDemo.TwoActivities -> 128.dp
+                else -> 168.dp
             },
             compactLeading = { if (d != null) CompactLeading(d, playing) },
             compactTrailing = { if (d != null) CompactTrailing(d, seconds, playing) },
-            minimal = { GlassIcon(GlassIcons.Waveform, Pink, Modifier.size(18.dp)) },
-            expandedLeading = { if (d != null) ExpandedLeading(d) },
-            expandedTrailing = { if (d != null) ExpandedTrailing(d, seconds) },
+            minimal = { Box(Modifier.size(22.dp).clip(RoundedRectangle(6.dp)).background(Brush.linearGradient(listOf(Pink, Color(0xFF5E5CE6))))) },
+            // Long-pressing the two-activity island expands the attached one (the timer).
+            expandedLeading = { if (d != null) ExpandedLeading(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d) },
+            expandedTrailing = { if (d != null) ExpandedTrailing(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, seconds) },
             expandedCenter = { if (d != null) ExpandedCenter(d) },
             expandedBottom = {
-                if (d != null) ExpandedBottom(d, seconds, playing, { playing = !playing }, torch, { torch = it }) {
+                if (d != null) ExpandedBottom(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, seconds, playing, { playing = !playing }, torch, { torch = it }) {
                     demo = null; presentation = DynamicIslandPresentation.Idle
                 }
             },
         )
-        // Second activity of the two-activity demo: the timer stays attached as a compact leading view.
-        if (d == IslandDemo.TwoActivities && presentation == DynamicIslandPresentation.Minimal) {
-            Row(
-                Modifier.align(Alignment.TopCenter).padding(top = 11.dp).width(126.dp).height(37.dp).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                GlassIcon(GlassIcons.Clock, Orange, Modifier.size(16.dp))
-                Spacer(Modifier.weight(1f))
-                BasicText(clock(seconds), style = TextStyle(Orange, 13.sp, FontWeight.SemiBold))
-            }
-        }
         }
     }
 }
@@ -193,7 +186,7 @@ private fun CompactLeading(d: IslandDemo, playing: Boolean) = when (d) {
     IslandDemo.Timer, IslandDemo.TwoActivities -> GlassIcon(GlassIcons.Clock, Orange, Modifier.size(18.dp))
     IslandDemo.Music -> Box(Modifier.size(22.dp).clip(RoundedRectangle(6.dp)).background(Brush.linearGradient(listOf(Pink, Color(0xFF5E5CE6)))))
     IslandDemo.Flashlight -> GlassIcon(FlashlightIcon, White, Modifier.size(18.dp))
-    IslandDemo.Delivery -> GlassIcon(GlassIcons.ArrowDownCircle, Green, Modifier.size(20.dp))
+    IslandDemo.Delivery -> GlassIcon(PackageIcon, Teal, Modifier.size(16.dp))
     IslandDemo.Call -> GlassIcon(PhoneIcon, Green, Modifier.size(18.dp))
     IslandDemo.Recording -> Box(Modifier.size(12.dp).clip(RoundedRectangle(6.dp)).background(Red))
     else -> Unit
@@ -204,7 +197,7 @@ private fun CompactTrailing(d: IslandDemo, seconds: Int, playing: Boolean) = whe
     IslandDemo.Timer -> BasicText(clock(seconds), style = TextStyle(Orange, 15.sp, FontWeight.SemiBold))
     IslandDemo.Music -> Waveform(Pink, playing, Modifier.size(22.dp, 16.dp))
     IslandDemo.Flashlight -> Box(Modifier.size(8.dp).clip(RoundedRectangle(4.dp)).background(Yellow))
-    IslandDemo.Delivery -> BasicText("8 min", style = TextStyle(Green, 15.sp, FontWeight.SemiBold))
+    IslandDemo.Delivery -> BasicText("8m", style = TextStyle(Teal, 15.sp, FontWeight.SemiBold))
     IslandDemo.Call -> BasicText("0:42", style = TextStyle(Green, 15.sp, FontWeight.SemiBold))
     IslandDemo.Recording -> BasicText("0:07", style = TextStyle(Red, 15.sp, FontWeight.SemiBold))
     else -> Unit
@@ -215,10 +208,7 @@ private fun ExpandedLeading(d: IslandDemo) = when (d) {
     IslandDemo.Timer -> GlassIcon(GlassIcons.Clock, Orange, Modifier.size(34.dp))
     IslandDemo.Music -> Box(Modifier.size(52.dp).clip(RoundedRectangle(12.dp)).background(Brush.linearGradient(listOf(Pink, Color(0xFF5E5CE6)))))
     IslandDemo.Flashlight -> GlassIcon(FlashlightIcon, Yellow, Modifier.size(30.dp))
-    IslandDemo.Delivery -> Column {
-        BasicText("Arriving", style = TextStyle(Gray, 13.sp))
-        BasicText("10:42", style = TextStyle(White, 22.sp, FontWeight.SemiBold))
-    }
+    IslandDemo.Delivery -> GlassIcon(PackageIcon, Teal, Modifier.size(28.dp))
     IslandDemo.Call -> Box(Modifier.size(44.dp).clip(RoundedRectangle(22.dp)).background(Color(0xFF636366)), contentAlignment = Alignment.Center) {
         BasicText("AK", style = TextStyle(White, 17.sp, FontWeight.SemiBold))
     }
@@ -232,7 +222,7 @@ private fun ExpandedLeading(d: IslandDemo) = when (d) {
 private fun ExpandedTrailing(d: IslandDemo, seconds: Int) = when (d) {
     IslandDemo.Timer -> BasicText(clock(seconds), style = TextStyle(Orange, 40.sp, FontWeight.Light))
     IslandDemo.Music -> Waveform(Pink, true, Modifier.size(28.dp, 20.dp))
-    IslandDemo.Delivery -> GlassIcon(GlassIcons.ArrowDownCircle, Green, Modifier.size(34.dp))
+    IslandDemo.Delivery -> BasicText("8 min", style = TextStyle(Teal, 20.sp, FontWeight.SemiBold))
     IslandDemo.Call -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         CircleButton(Red) { GlassIcon(PhoneIcon, White, Modifier.size(20.dp)) }
         CircleButton(Green) { GlassIcon(PhoneIcon, White, Modifier.size(20.dp)) }
@@ -250,6 +240,7 @@ private fun ExpandedCenter(d: IslandDemo) = when (d) {
         BasicText("mobile", style = TextStyle(Gray, 13.sp))
     }
     IslandDemo.Recording -> BasicText("Screen Recording", style = TextStyle(White, 15.sp, FontWeight.SemiBold))
+    IslandDemo.Delivery -> BasicText("Order #204", Modifier.padding(top = 14.dp), style = TextStyle(White, 13.sp, FontWeight.SemiBold))
     else -> Unit
 }
 
@@ -298,13 +289,10 @@ private fun ColumnScope.ExpandedBottom(
             }
         }
         IslandDemo.Delivery -> {
-            BasicText("Your order is on the way", style = TextStyle(White, 15.sp, FontWeight.SemiBold))
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedRectangle(3.dp)).background(Color(0xFF3A3A3C))) {
-                Box(Modifier.fillMaxWidth(0.65f).height(6.dp).background(Green))
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf("Ordered", "Preparing", "On the way", "Delivered").forEach { BasicText(it, style = TextStyle(Gray, 11.sp)) }
+            BasicText("Out for delivery", Modifier.padding(top = 0.dp), style = TextStyle(White, 17.sp, FontWeight.SemiBold))
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedRectangle(2.dp)).background(Color(0xFF2C2C2E))) {
+                Box(Modifier.fillMaxWidth(0.62f).height(4.dp).background(Teal))
             }
         }
         else -> Unit
@@ -366,4 +354,10 @@ private val BellSlashIcon = icon("BellSlash") {
     quadTo(6.5f, 2f, 12f, 2f); close()
     moveTo(9.5f, 18.5f); lineTo(14.5f, 18.5f); quadTo(14f, 21f, 12f, 21f); quadTo(10f, 21f, 9.5f, 18.5f); close()
     moveTo(3.3f, 2.3f); lineTo(21.7f, 20.7f); lineTo(20.7f, 21.7f); lineTo(2.3f, 3.3f); close()
+}
+
+private val PackageIcon = icon("Package") {
+    moveTo(12f, 2f); lineTo(21f, 6.5f); lineTo(12f, 11f); lineTo(3f, 6.5f); close()
+    moveTo(2.5f, 8f); lineTo(11.2f, 12.4f); lineTo(11.2f, 22f); lineTo(2.5f, 17.5f); close()
+    moveTo(21.5f, 8f); lineTo(21.5f, 17.5f); lineTo(12.8f, 22f); lineTo(12.8f, 12.4f); close()
 }

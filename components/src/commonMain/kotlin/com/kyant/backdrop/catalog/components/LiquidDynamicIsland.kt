@@ -19,10 +19,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -62,28 +74,35 @@ enum class DynamicIslandPresentation {
     Expanded,
 }
 
-/** iPhone 17 Pro island geometry in points (= dp), measured from the iOS 26 Simulator. */
+/** iPhone 17 Pro island geometry in points (= dp), measured from the iOS 26.5 Simulator. */
 @Immutable
 object LiquidDynamicIslandDefaults {
-    val IdleWidth: Dp = 126.dp
+    val IdleWidth: Dp = 125.dp
     val Height: Dp = 37.dp
-    val Top: Dp = 11.dp
-    val CompactSideWidth: Dp = 52.dp
-    val MinimalGap: Dp = 8.dp
-    val ExpandedInset: Dp = 11.dp
-    val ExpandedCornerRadius: Dp = 48.dp
+    val Top: Dp = 14.dp
+
+    /** Space between a compact view and the island's outer edge; each side is as wide as its widest view plus this. */
+    val CompactSidePadding: Dp = 8.dp
+
+    /** With two activities the attached one keeps only its leading view, growing the island leftward by this much. */
+    val MinimalLeadingWidth: Dp = 34.dp
+    val MinimalGap: Dp = 10.dp
+    val ExpandedInset: Dp = 14.dp
+    val ExpandedCornerRadius: Dp = 44.dp
     val ExpandedPadding: Dp = 20.dp
 }
 
 /**
  * iOS 26 Dynamic Island: a black pill around the sensors that morphs between [DynamicIslandPresentation]s with the
- * system's bouncy spring. Tap calls [onClick]; long-press expands; a horizontal swipe on a compact activity collapses
- * it to [DynamicIslandPresentation.Idle] (iOS hides the activity until the next update); tapping outside an expanded
- * island collapses it (place it in a full-screen [BoxScope] for that).
+ * system's spring. Tap calls [onClick]; long-press expands; a horizontal swipe on a compact activity hides it
+ * ([DynamicIslandPresentation.Idle]; iOS keeps the activity running); tapping outside an expanded island collapses it
+ * (place it in a full-screen [BoxScope] for that).
  *
- * The content slots get white-on-black styling; [compactLeading]/[compactTrailing] sit beside the sensors,
- * [minimal] is the detached circle, and the expanded regions follow ActivityKit (`leading`, `trailing`, `center`,
- * `bottom`).
+ * The content slots get white-on-black styling. [compactLeading]/[compactTrailing] sit beside the sensors and size the
+ * compact island to the wider of the two unless [compactSideWidth] is set. In [DynamicIslandPresentation.Minimal]
+ * the island keeps [compactLeading] and a second activity shows as the detached [minimal] circle. The expanded
+ * regions follow ActivityKit (`leading`, `trailing`, `center`, `bottom`). Content blurs in and out while the island
+ * morphs, as on iOS.
  */
 @Composable
 fun BoxScope.LiquidDynamicIsland(
@@ -92,7 +111,7 @@ fun BoxScope.LiquidDynamicIsland(
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
     contentDescription: String = "Dynamic Island",
-    compactSideWidth: Dp = LiquidDynamicIslandDefaults.CompactSideWidth,
+    compactSideWidth: Dp? = null,
     expandedHeight: Dp = 160.dp,
     compactLeading: @Composable BoxScope.() -> Unit = {},
     compactTrailing: @Composable BoxScope.() -> Unit = {},
@@ -103,21 +122,31 @@ fun BoxScope.LiquidDynamicIsland(
     expandedBottom: @Composable ColumnScope.() -> Unit = {},
 ) {
     val d = LiquidDynamicIslandDefaults
+    val dark = isGlassDark()
     val currentPresentation by rememberUpdatedState(presentation)
     val currentChange by rememberUpdatedState(onPresentationChange)
     val currentClick by rememberUpdatedState(onClick)
 
-    // 0 idle .. 1 compact, and 0..1 expanded; separate springs so compact content survives an expand/collapse.
+    var leadingPx by remember { mutableIntStateOf(0) }
+    var trailingPx by remember { mutableIntStateOf(0) }
+
     val compact = remember { Animatable(0f) }
     val expand = remember { Animatable(0f) }
-    val minimalShown = remember { Animatable(0f) }
+    val mini = remember { Animatable(0f) }
     val squeeze = remember { Animatable(0f) }
-    val bouncy = spring<Float>(dampingRatio = 0.72f, stiffness = 380f)
+    var previous by remember { mutableStateOf(presentation) }
     LaunchedEffect(presentation) {
+        val from = previous
+        previous = presentation
+        val attached = presentation != DynamicIslandPresentation.Idle
         coroutineScope {
-            launch { compact.animateTo(if (presentation == DynamicIslandPresentation.Compact || presentation == DynamicIslandPresentation.Expanded) 1f else 0f, bouncy) }
-            launch { expand.animateTo(if (presentation == DynamicIslandPresentation.Expanded) 1f else 0f, spring(0.78f, 300f)) }
-            launch { minimalShown.animateTo(if (presentation == DynamicIslandPresentation.Minimal) 1f else 0f, bouncy) }
+            launch {
+                // A swipe-away first blurs the views out, then the pill shrinks back around the sensors.
+                if (!attached && from == DynamicIslandPresentation.Compact) delay(110)
+                compact.animateTo(if (presentation == DynamicIslandPresentation.Compact || presentation == DynamicIslandPresentation.Expanded) 1f else 0f, spring(0.8f, 420f))
+            }
+            launch { expand.animateTo(if (presentation == DynamicIslandPresentation.Expanded) 1f else 0f, spring(0.82f, 380f)) }
+            launch { mini.animateTo(if (presentation == DynamicIslandPresentation.Minimal) 1f else 0f, spring(0.75f, 380f)) }
         }
     }
 
@@ -136,18 +165,36 @@ fun BoxScope.LiquidDynamicIsland(
             .layout { measurable, constraints ->
                 val e = expand.value
                 val c = compact.value
+                val m = mini.value
                 val idleW = d.IdleWidth.toPx()
-                val compactW = idleW + 2 * compactSideWidth.toPx()
+                val side = compactSideWidth?.toPx() ?: (maxOf(leadingPx, trailingPx) + d.CompactSidePadding.toPx())
+                val compactW = idleW + 2 * side
                 val expandedW = (constraints.maxWidth - 2 * d.ExpandedInset.toPx()).coerceAtLeast(compactW)
-                val w = lerp(lerp(idleW, compactW, c), expandedW, e)
+                val miniExtra = d.MinimalLeadingWidth.toPx() * m
+                val w = lerp(lerp(idleW, compactW, c), expandedW, e) + miniExtra
                 val h = lerp(d.Height.toPx(), expandedHeight.toPx(), e)
                 val wi = w.roundToInt().coerceAtLeast(0)
                 val hi = h.roundToInt().coerceAtLeast(0)
                 val p = measurable.measure(constraints.copy(minWidth = wi, maxWidth = wi, minHeight = hi, maxHeight = hi))
-                layout(p.width, p.height) { p.place(0, 0) }
+                // Minimal grows leftward only, so the right edge stays at the sensor housing.
+                layout(p.width, p.height) { p.place((-miniExtra / 2).roundToInt(), 0) }
+            }
+            .drawBehind {
+                // iOS rims the island with a faint light halo over dark wallpapers.
+                if (dark) {
+                    val r = lerp(d.Height.toPx() / 2f, d.ExpandedCornerRadius.toPx(), expand.value)
+                    val sw = 1.5.dp.toPx()
+                    drawRoundRect(
+                        Color.White.copy(alpha = 0.05f),
+                        Offset(-sw / 2, -sw / 2),
+                        Size(size.width + sw, size.height + sw),
+                        CornerRadius(r + sw / 2),
+                        style = Stroke(sw)
+                    )
+                }
             }
             .graphicsLayer {
-                // Press squish before the long-press expands, and a slight swell while dragging sideways.
+                // Press squish before the long-press expands.
                 val s = 1f + 0.06f * squeeze.value
                 scaleX = s
                 scaleY = s
@@ -155,6 +202,8 @@ fun BoxScope.LiquidDynamicIsland(
                 val r = lerp(d.Height.toPx() / 2f, d.ExpandedCornerRadius.toPx(), expand.value)
                 shape = RoundedRectangle(r.toDp())
                 clip = true
+                // The expanded card floats over the wallpaper with a soft shadow.
+                shadowElevation = if (dark) 0f else 18.dp.toPx() * expand.value
             }
             .background(Color.Black)
             .semantics {
@@ -194,38 +243,45 @@ fun BoxScope.LiquidDynamicIsland(
                 )
             }
     ) {
-        val compactAlpha by animateFloatAsState(
-            if (presentation == DynamicIslandPresentation.Compact) 1f else 0f,
-            tween(if (presentation == DynamicIslandPresentation.Compact) 220 else 120, if (presentation == DynamicIslandPresentation.Compact) 120 else 0)
-        )
+        val showCompact = presentation == DynamicIslandPresentation.Compact
+        val showMinimal = presentation == DynamicIslandPresentation.Minimal
+        // Views blur out quickly; incoming ones blur in once the pill has mostly settled.
+        val compactAlpha by animateFloatAsState(if (showCompact) 1f else 0f, tween(if (showCompact) 220 else 110, if (showCompact) 200 else 0))
+        val leadingAlpha by animateFloatAsState(if (showCompact || showMinimal) 1f else 0f, tween(if (showCompact || showMinimal) 220 else 110, if (showCompact || showMinimal) 200 else 0))
         val expandedAlpha by animateFloatAsState(
             if (presentation == DynamicIslandPresentation.Expanded) 1f else 0f,
-            tween(if (presentation == DynamicIslandPresentation.Expanded) 240 else 100, if (presentation == DynamicIslandPresentation.Expanded) 140 else 0)
+            tween(if (presentation == DynamicIslandPresentation.Expanded) 240 else 110, if (presentation == DynamicIslandPresentation.Expanded) 120 else 0)
         )
-        if (compactAlpha > 0f) {
-            Row(
-                Modifier.fillMaxSize().graphicsLayer {
-                    alpha = compactAlpha
-                    val s = lerp(0.6f, 1f, compactAlpha)
-                    scaleX = s
-                    scaleY = s
-                },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.width(compactSideWidth).fillMaxHeight37(), contentAlignment = Alignment.Center, content = compactLeading)
-                Spacer(Modifier.weight(1f))
-                Box(Modifier.width(compactSideWidth).fillMaxHeight37(), contentAlignment = Alignment.Center, content = compactTrailing)
-            }
+        val sidePadding = d.CompactSidePadding
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = leadingAlpha }.blur(10.dp * (1f - leadingAlpha)),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(
+                Modifier.padding(start = sidePadding).wrapContentWidth().height(d.Height).onSizeChanged { leadingPx = it.width },
+                contentAlignment = Alignment.Center,
+                content = compactLeading
+            )
+        }
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = compactAlpha }.blur(10.dp * (1f - compactAlpha)),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Box(
+                Modifier.padding(end = sidePadding).wrapContentWidth().height(d.Height).onSizeChanged { trailingPx = it.width },
+                contentAlignment = Alignment.Center,
+                content = compactTrailing
+            )
         }
         if (expandedAlpha > 0f) {
             Column(
                 Modifier.fillMaxSize().graphicsLayer {
                     alpha = expandedAlpha
-                    val s = lerp(0.85f, 1f, expandedAlpha)
+                    val s = lerp(0.9f, 1f, expandedAlpha)
                     scaleX = s
                     scaleY = s
                     transformOrigin = TransformOrigin(0.5f, 0f)
-                }.padding(horizontal = d.ExpandedPadding, vertical = 14.dp)
+                }.blur(12.dp * (1f - expandedAlpha)).padding(horizontal = d.ExpandedPadding, vertical = 14.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart, content = expandedLeading)
@@ -238,8 +294,8 @@ fun BoxScope.LiquidDynamicIsland(
         }
     }
 
-    // Second activity: a detached circle that buds off the island's trailing edge.
-    val m = minimalShown.value
+    // Second activity: a detached circle that buds off the sensor housing's trailing edge.
+    val m = mini.value
     if (m > 0.001f) {
         Box(
             Modifier
@@ -247,12 +303,13 @@ fun BoxScope.LiquidDynamicIsland(
                 .padding(top = d.Top)
                 .graphicsLayer {
                     val gap = d.MinimalGap.toPx()
-                    translationX = (d.IdleWidth.toPx() + d.Height.toPx()) / 2f + gap * m - d.Height.toPx() * (1f - m) / 2f
+                    val h = d.Height.toPx()
+                    translationX = (d.IdleWidth.toPx() + h) / 2f + gap * m - h * (1f - m) / 2f
                     val s = lerp(0.4f, 1f, m)
                     scaleX = s
                     scaleY = s
                     alpha = m.coerceIn(0f, 1f)
-                    shape = RoundedRectangle(d.Height.toPx().toDp() / 2)
+                    shape = RoundedRectangle(h.toDp() / 2)
                     clip = true
                 }
                 .size(d.Height)
@@ -263,5 +320,3 @@ fun BoxScope.LiquidDynamicIsland(
         )
     }
 }
-
-private fun Modifier.fillMaxHeight37() = this.height(LiquidDynamicIslandDefaults.Height)
