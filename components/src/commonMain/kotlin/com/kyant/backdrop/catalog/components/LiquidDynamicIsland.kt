@@ -116,6 +116,7 @@ fun BoxScope.LiquidDynamicIsland(
     expandedHeight: Dp = 160.dp,
     expandedWidth: Dp? = null,
     expandedCornerRadius: Dp = LiquidDynamicIslandDefaults.ExpandedCornerRadius,
+    expandedCenterWidth: Dp = LiquidDynamicIslandDefaults.IdleWidth - 12.dp,
     compactLeading: @Composable BoxScope.() -> Unit = {},
     compactTrailing: @Composable BoxScope.() -> Unit = {},
     minimal: @Composable BoxScope.() -> Unit = {},
@@ -291,7 +292,7 @@ fun BoxScope.LiquidDynamicIsland(
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart, content = expandedLeading)
-                    Box(Modifier.width(d.IdleWidth - 12.dp), contentAlignment = Alignment.Center, content = expandedCenter)
+                    Box(Modifier.width(expandedCenterWidth), contentAlignment = Alignment.Center, content = expandedCenter)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd, content = expandedTrailing)
                 }
                 Spacer(Modifier.height(8.dp))

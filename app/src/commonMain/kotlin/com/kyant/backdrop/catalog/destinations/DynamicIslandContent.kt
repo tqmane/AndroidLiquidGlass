@@ -166,6 +166,8 @@ fun DynamicIslandContent() {
                             presentation = when (d) {
                                 IslandDemo.Silent, IslandDemo.Charging -> DynamicIslandPresentation.Idle
                                 IslandDemo.TwoActivities -> DynamicIslandPresentation.Minimal
+                                // An incoming call arrives as the expanded banner, as on iOS.
+                                IslandDemo.Call -> DynamicIslandPresentation.Expanded
                                 else -> DynamicIslandPresentation.Compact
                             }
                         }
@@ -200,16 +202,27 @@ fun DynamicIslandContent() {
             onPresentationChange = { presentation = if (it == DynamicIslandPresentation.Compact && d == IslandDemo.TwoActivities) DynamicIslandPresentation.Minimal else it },
             onClick = { if (d != null) { launched = d; presentation = DynamicIslandPresentation.Idle } },
             expandedHeight = when (d) {
-                IslandDemo.Silent, IslandDemo.Charging -> 64.dp
-                IslandDemo.Call, IslandDemo.Recording -> 80.dp
+                IslandDemo.Silent, IslandDemo.Charging -> 57.dp
+                IslandDemo.Call, IslandDemo.Recording -> 76.dp
                 IslandDemo.Flashlight -> 300.dp
                 IslandDemo.Delivery -> 102.dp
-                IslandDemo.Timer, IslandDemo.TwoActivities -> 128.dp
+                IslandDemo.Timer -> 85.dp
+                IslandDemo.TwoActivities -> 128.dp
                 else -> 154.dp
             },
             // The flashlight control opens as a tall card, like iOS 26.
-            expandedWidth = if (d == IslandDemo.Flashlight) 250.dp else null,
+            // Ring/Silent and charging use a short 282pt pill on iOS 26.5, not the full width.
+            expandedWidth = when (d) {
+                IslandDemo.Flashlight -> 250.dp
+                IslandDemo.Silent, IslandDemo.Charging -> 282.dp
+                else -> null
+            },
             expandedCornerRadius = if (d == IslandDemo.Flashlight) 64.dp else LiquidDynamicIslandDefaults.ExpandedCornerRadius,
+            // Call, recording and timer lay out leading/trailing only, so the leading text gets the camera's width too.
+            expandedCenterWidth = when (d) {
+                IslandDemo.Call, IslandDemo.Recording, IslandDemo.Timer, IslandDemo.TwoActivities -> 0.dp
+                else -> LiquidDynamicIslandDefaults.IdleWidth - 12.dp
+            },
             compactLeading = { if (d != null) CompactLeading(d, playing) },
             compactTrailing = { if (d != null) CompactTrailing(d, seconds, playing) },
             minimal = { Box(Modifier.size(22.dp).clip(RoundedRectangle(6.dp)).background(Brush.linearGradient(listOf(Pink, Color(0xFF5E5CE6))))) },
@@ -217,7 +230,7 @@ fun DynamicIslandContent() {
             expandedLeading = { if (d != null) ExpandedLeading(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d) },
             expandedTrailing = { if (d != null) ExpandedTrailing(
                     if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, seconds, callAnswered,
-                    onAnswer = { callAnswered = true },
+                    onAnswer = { callAnswered = true; presentation = DynamicIslandPresentation.Compact },
                     onDecline = { demo = null; presentation = DynamicIslandPresentation.Idle }
                 )
             },
@@ -258,13 +271,25 @@ private fun CompactTrailing(d: IslandDemo, seconds: Int, playing: Boolean) = whe
 
 @Composable
 private fun ExpandedLeading(d: IslandDemo) = when (d) {
-    IslandDemo.Timer -> GlassIcon(GlassIcons.Clock, Orange, Modifier.size(34.dp))
+    IslandDemo.Timer -> GlassIcon(GlassIcons.Clock, Orange, Modifier.size(24.dp))
     IslandDemo.Music -> Artwork(35.dp, 8.dp)
     IslandDemo.Delivery -> GlassIcon(PackageIcon, Teal, Modifier.size(28.dp))
-    IslandDemo.Call -> Box(Modifier.size(44.dp).clip(RoundedRectangle(22.dp)).background(Color(0xFF636366)), contentAlignment = Alignment.Center) {
-        BasicText("AK", style = TextStyle(White, 17.sp, FontWeight.SemiBold))
+    IslandDemo.Call -> Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(50.dp).clip(RoundedRectangle(25.dp)).background(Color(0xFF636366)), contentAlignment = Alignment.Center) {
+            BasicText("AK", style = TextStyle(White, 19.sp, FontWeight.SemiBold))
+        }
+        Column(Modifier.padding(start = 10.dp)) {
+            BasicText("mobile", style = TextStyle(Gray, 14.sp))
+            BasicText("Aiko Tanaka", style = TextStyle(White, 19.sp, FontWeight.Medium))
+        }
     }
-    IslandDemo.Recording -> Box(Modifier.size(14.dp).clip(RoundedRectangle(7.dp)).background(Red))
+    IslandDemo.Recording -> Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(9.dp).clip(RoundedRectangle(4.5.dp)).background(Red))
+            BasicText("00:07", Modifier.padding(start = 6.dp), style = TextStyle(Red, 15.sp, FontWeight.Medium))
+        }
+        BasicText("Screen Recording", Modifier.padding(top = 2.dp), style = TextStyle(White, 15.sp, FontWeight.Medium))
+    }
     IslandDemo.Silent -> GlassIcon(BellSlashIcon, Red, Modifier.size(26.dp))
     IslandDemo.Charging -> BasicText("Charging", style = TextStyle(White, 15.sp, FontWeight.SemiBold))
     else -> Unit
@@ -272,14 +297,19 @@ private fun ExpandedLeading(d: IslandDemo) = when (d) {
 
 @Composable
 private fun ExpandedTrailing(d: IslandDemo, seconds: Int, callAnswered: Boolean, onAnswer: () -> Unit, onDecline: () -> Unit) = when (d) {
-    IslandDemo.Timer -> BasicText(clock(seconds), style = TextStyle(Orange, 40.sp, FontWeight.Light))
+    IslandDemo.Timer -> BasicText(clock(seconds), style = TextStyle(Orange, 17.sp, FontWeight.SemiBold))
     IslandDemo.Music -> Waveform(Pink, true, Modifier.size(22.dp, 24.dp))
     IslandDemo.Delivery -> BasicText("8 min", style = TextStyle(Teal, 20.sp, FontWeight.SemiBold))
-    IslandDemo.Call -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        CircleButton(Red, onClick = onDecline) { GlassIcon(PhoneIcon, White, Modifier.size(20.dp)) }
-        if (!callAnswered) CircleButton(Green, onClick = onAnswer) { GlassIcon(PhoneIcon, White, Modifier.size(20.dp)) }
+    // Incoming call on iOS: red decline, then green answer, 50pt circles on the right.
+    IslandDemo.Call -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        CircleButton(Red, 50, onDecline) { GlassIcon(PhoneIcon, White, Modifier.size(24.dp).graphicsLayer { rotationZ = 135f }) }
+        if (!callAnswered) CircleButton(Green, 50, onAnswer) { GlassIcon(PhoneIcon, White, Modifier.size(24.dp)) }
     }
-    IslandDemo.Recording -> BasicText("0:07", style = TextStyle(Red, 17.sp, FontWeight.SemiBold))
+    IslandDemo.Recording -> Box(Modifier.size(46.dp).clip(RoundedRectangle(23.dp)).background(White).clickableNoIndication(onDecline), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(41.dp).clip(RoundedRectangle(20.5.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(19.dp).clip(RoundedRectangle(4.dp)).background(Red))
+        }
+    }
     IslandDemo.Silent -> BasicText("Silent", style = TextStyle(Red, 15.sp, FontWeight.SemiBold))
     IslandDemo.Charging -> Battery(0.68f)
     else -> Unit
@@ -287,11 +317,6 @@ private fun ExpandedTrailing(d: IslandDemo, seconds: Int, callAnswered: Boolean,
 
 @Composable
 private fun ExpandedCenter(d: IslandDemo) = when (d) {
-    IslandDemo.Call -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        BasicText("Aiko", style = TextStyle(White, 17.sp, FontWeight.SemiBold))
-        BasicText("mobile", style = TextStyle(Gray, 13.sp))
-    }
-    IslandDemo.Recording -> BasicText("Screen Recording", style = TextStyle(White, 15.sp, FontWeight.SemiBold))
     IslandDemo.Delivery -> BasicText("Order #204", Modifier.padding(top = 14.dp), style = TextStyle(White, 13.sp, FontWeight.SemiBold))
     else -> Unit
 }
@@ -308,11 +333,8 @@ private fun ColumnScope.ExpandedBottom(
     onEnd: () -> Unit,
 ) {
     when (d) {
-        IslandDemo.Timer -> Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            CircleButton(Color(0xFF3A2A0A), 52, onToggleTimer) { GlassIcon(if (timerRunning) GlassIcons.Pause else GlassIcons.Play, Orange, Modifier.size(22.dp)) }
-            BasicText("Timer", Modifier.align(Alignment.CenterVertically), style = TextStyle(Orange, 17.sp))
-            CircleButton(Color(0xFF3A3A3C), 52, onEnd) { GlassIcon(GlassIcons.Close, White, Modifier.size(22.dp)) }
-        }
+        // iOS 26.5 timer activity: symbol and digits on one line, the name under them; no buttons inside.
+        IslandDemo.Timer -> BasicText("Timer", Modifier.padding(top = 4.dp), style = TextStyle(White, 16.sp, FontWeight.SemiBold))
         // Sizes measured from the iOS 26.5 Now Playing activity: 20pt title, 15pt subtitle, transport glyphs ~31pt wide 71pt apart.
         IslandDemo.Music -> {
             BasicText("Coastal Lines", style = TextStyle(White, 18.sp, FontWeight.SemiBold))
