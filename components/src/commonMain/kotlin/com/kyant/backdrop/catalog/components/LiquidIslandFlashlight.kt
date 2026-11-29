@@ -51,10 +51,15 @@ fun LiquidIslandFlashlight(
                 setProgress { onBrightness(it.coerceIn(0f, 1f)); true }
             }
             .pointerInput(Unit) {
-                detectDragGestures { change, drag ->
+                // Accumulate the drag locally: an on/off torch snaps brightness back to 1, so per-event deltas would never reach 0.
+                var b = 0f
+                var w = 0f
+                detectDragGestures(onDragStart = { b = currentBrightness; w = currentBeam }) { change, drag ->
                     change.consume()
-                    onBrightness((currentBrightness - drag.y / (size.height * 0.6f)).coerceIn(0f, 1f))
-                    onBeam((currentBeam + drag.x / (size.width * 0.8f)).coerceIn(0f, 1f))
+                    b = (b - drag.y / (size.height * 0.6f)).coerceIn(0f, 1f)
+                    w = (w + drag.x / (size.width * 0.8f)).coerceIn(0f, 1f)
+                    onBrightness(b)
+                    onBeam(w)
                 }
             }
     ) {
