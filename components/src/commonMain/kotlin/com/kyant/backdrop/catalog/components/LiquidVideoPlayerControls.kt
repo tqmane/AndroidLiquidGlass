@@ -141,13 +141,14 @@ fun LiquidVideoPlayer(
     onClose: (() -> Unit)? = null,
     icons: LiquidVideoPlayerIcons,
     onControlsVisibleChange: (Boolean) -> Unit = {},
+    showsPictureInPicture: Boolean = true,
     frame: @Composable BoxScope.() -> Unit,
 ) {
     val backdrop = rememberLayerBackdrop()
     Box(modifier) {
         Box(Modifier.matchParentSize().clipToBounds().layerBackdrop(backdrop), content = frame)
         CompositionLocalProvider(LocalGlassDarkAppearance provides true) {
-            LiquidVideoPlayerControls(state, backdrop, onClose = onClose, icons = icons, onControlsVisibleChange = onControlsVisibleChange)
+            LiquidVideoPlayerControls(state, backdrop, onClose = onClose, icons = icons, onControlsVisibleChange = onControlsVisibleChange, showsPictureInPicture = showsPictureInPicture)
         }
     }
 }
@@ -159,7 +160,8 @@ fun LiquidVideoPlayer(
  * - center: skip back / play-pause / skip forward as regular glass buttons;
  * - bottom: a tinted scrubber capsule with elapsed / remaining time and a "..." Playback Speed menu.
  * While scrubbing only the scrubber stays; a tap on the video toggles the chrome, which auto-hides after 3 s while playing.
- * [controlTint] is the Tinted Liquid Glass color of the capsules.
+ * [controlTint] is the Tinted Liquid Glass color of the capsules. Set [showsPictureInPicture] to false where the player
+ * can't enter Picture in Picture: the button is left out and the capsule closes up, as on iOS.
  */
 @Composable
 fun BoxScope.LiquidVideoPlayerControls(
@@ -171,6 +173,7 @@ fun BoxScope.LiquidVideoPlayerControls(
     icons: LiquidVideoPlayerIcons = LiquidVideoPlayerIcons(),
     controlTint: Color = LiquidVideoPlayerDefaults.ControlTint,
     onControlsVisibleChange: (Boolean) -> Unit = {},
+    showsPictureInPicture: Boolean = true,
     volume: (@Composable (onInteraction: () -> Unit) -> Unit)? = { onInteraction ->
         LiquidVolumeControl(state, backdrop, icons = LiquidVolumeIcons(), onInteraction = onInteraction, tint = controlTint)
     },
@@ -222,7 +225,7 @@ fun BoxScope.LiquidVideoPlayerControls(
                 }
                 LiquidButtonGroup(backdrop, height = barHeight, tint = controlTint) {
                     if (!full) LiquidGroupItem(icons.fullscreen, "Full screen", { touch(); state.fullscreen = true }, color = Color.White)
-                    LiquidGroupItem(icons.pictureInPicture, "Picture in Picture", { touch(); state.pictureInPicture = !state.pictureInPicture }, color = Color.White)
+                    if (showsPictureInPicture) LiquidGroupItem(icons.pictureInPicture, "Picture in Picture", { touch(); state.pictureInPicture = !state.pictureInPicture }, color = Color.White)
                     LiquidGroupItem(icons.airPlay, "AirPlay", { touch() }, color = Color.White)
                 }
                 if (volume != null) {
