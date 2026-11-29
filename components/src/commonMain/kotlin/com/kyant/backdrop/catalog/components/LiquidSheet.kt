@@ -1,5 +1,9 @@
 package com.kyant.backdrop.catalog.components
 
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.unit.Dp
@@ -172,33 +176,32 @@ fun BoxScope.LiquidSheet(
             }
             if (!shown && !visible) return@BoxWithConstraints
 
-            val expansion = if (highestTop < lowestTop) {
-                ((lowestTop - offsetY.value) / (lowestTop - highestTop)).coerceIn(0f, 1f)
-            } else {
-                1f
-            }
-            val expansionState = rememberUpdatedState(expansion)
+            fun expansionAt(top: Float) =
+                if (highestTop < lowestTop) ((lowestTop - top) / (lowestTop - highestTop)).coerceIn(0f, 1f) else 1f
+            // offsetY is read only in derived state and in layout/draw lambdas: a drag frame re-places and redraws the
+            // sheet without recomposing it, and the content is re-measured only while its height actually changes.
+            val expansionState = remember(lowestTop, highestTop) { derivedStateOf { expansionAt(offsetY.value) } }
             // iOS 26 keeps the translucent material until the sheet passes halfway to the top detent, then fades it
             // opaque in one quick step (and back on the way down); it doesn't follow the finger linearly.
-            val material = remember { Animatable(if (expansion >= 0.5f) 1f else 0f) }
-            LaunchedEffect(material) {
+            val material = remember { Animatable(if (Snapshot.withoutReadObservation { expansionState.value } >= 0.5f) 1f else 0f) }
+            LaunchedEffect(material, expansionState) {
                 snapshotFlow { expansionState.value >= 0.5f }.collect { opaque ->
                     material.animateTo(if (opaque) 1f else 0f, tween(150))
                 }
             }
             val materialState = remember(material) { derivedStateOf { material.value } }
-            val presence = ((maxH - offsetY.value) / (maxH - lowestTop)).coerceIn(0f, 1f)
 
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = lerp(0.12f, 0.3f, expansion) * presence))
+                    .drawBehind {
+                        val top = offsetY.value
+                        val presence = ((maxH - top) / (maxH - lowestTop)).coerceIn(0f, 1f)
+                        drawRect(Color.Black.copy(alpha = lerp(0.12f, 0.3f, expansionAt(top)) * presence))
+                    }
                     .clickable(interactionSource = null, indication = null) { currentOnDismiss() }
             )
 
-            val inset = if (formSheet) 0.dp else lerp(8f, 0f, expansion).dp
-            val sheetBottom = lerp(bounds.first().second, bounds.last().second, expansion)
-            val sheetHeight = with(density) { (sheetBottom - minOf(offsetY.value, lowestTop)).toDp() } - inset
             // A snapTo queued behind a running animation hasn't moved offsetY yet, so the next delta in the same frame
             // must start from the pending top or it is dropped; the pending top is cleared once the snap lands.
             val dragTop = remember { floatArrayOf(Float.NaN) }
@@ -264,18 +267,27 @@ fun BoxScope.LiquidSheet(
                         paneTitle = title
                         dismiss { currentOnDismiss(); true }
                     }
-                    .offset { IntOffset(0, (offsetY.value - minOf(offsetY.value, lowestTop)).roundToInt() + minOf(offsetY.value, lowestTop).roundToInt()) }
-                    .then(
-                        if (formSheet) Modifier.align(Alignment.TopCenter).width(580.dp)
-                        else Modifier.padding(horizontal = inset).fillMaxWidth()
-                    )
-                    .height(sheetHeight)
-                    .liquidGlassPanel(
+                    .layout { measurable, constraints ->
+                        val top = offsetY.value
+                        val e = expansionAt(top)
+                        val inset = if (formSheet) 0 else lerp(8f, 0f, e).dp.roundToPx()
+                        val sheetBottom = lerp(bounds.first().second, bounds.last().second, e)
+                        val height = ((sheetBottom - minOf(top, lowestTop)).roundToInt() - inset).coerceAtLeast(0)
+                        val width = if (formSheet) minOf(580.dp.roundToPx(), constraints.maxWidth)
+                            else (constraints.maxWidth - inset * 2).coerceAtLeast(0)
+                        val placeable = measurable.measure(Constraints.fixed(width, height))
+                        layout(constraints.maxWidth, height) {
+                            placeable.place((constraints.maxWidth - width) / 2, top.roundToInt())
+                        }
+                    }
+                    .liquidGlassPanelDeferred(
                         backdrop = backdrop,
-                        shape = { RoundedRectangle(lerp(36f, 30f, expansion).dp) },
-                        containerColor = if (isLightTheme) lerpPremultiplied(Color(0xFFFAFAFA).copy(alpha = 0.62f), Color(0xFFF2F2F7), materialState.value)
-                        else lerpPremultiplied(Color(0xFF2A2A2A).copy(alpha = 0.72f), Color(0xFF1C1C1E), materialState.value),
-                        blurRadius = lerp(10f, 24f, materialState.value).dp,
+                        shape = { RoundedRectangle(lerp(36f, 30f, expansionState.value).dp) },
+                        containerColor = {
+                            if (isLightTheme) lerpPremultiplied(Color(0xFFFAFAFA).copy(alpha = 0.62f), Color(0xFFF2F2F7), materialState.value)
+                            else lerpPremultiplied(Color(0xFF2A2A2A).copy(alpha = 0.72f), Color(0xFF1C1C1E), materialState.value)
+                        },
+                        blurRadius = { lerp(10f, 24f, materialState.value).dp },
                         exportedBackdrop = sheetBackdrop,
                         highlightStyle = highlight,
                     )
@@ -297,7 +309,7 @@ fun BoxScope.LiquidSheet(
                             .background(if (isLightTheme) Color(0xFF3C3C43).copy(alpha = 0.3f) else Color(0xFFEBEBF5).copy(alpha = 0.36f))
                     )
                 }
-                val sheetScope = remember(this, sheetBackdrop, formSheet) { LiquidSheetScope(this, sheetBackdrop, expansionState, materialState, formSheet) }
+                val sheetScope = remember(this, sheetBackdrop, formSheet, expansionState) { LiquidSheetScope(this, sheetBackdrop, expansionState, materialState, formSheet) }
                 sheetScope.content()
             }
         }
