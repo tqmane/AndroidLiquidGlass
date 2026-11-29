@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -47,6 +48,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.graphicsLayer
 import com.kyant.backdrop.catalog.components.FlashlightSource
+import com.kyant.backdrop.catalog.utils.BackHandler
 import com.kyant.backdrop.catalog.components.MutableNowPlayingSource
 import com.kyant.backdrop.catalog.components.NowPlayingSource
 import com.kyant.backdrop.catalog.components.LiquidIslandFlashlight
@@ -127,6 +129,9 @@ fun DynamicIslandContent() {
     // Tapping a compact activity opens its app: the window grows out of the island (iOS 26.5 tap-to-open capture).
     var launched by remember { mutableStateOf<IslandDemo?>(null) }
     val launch = remember { Animatable(0f) }
+    // The demo drives the real torch on Android: switch it off when the demo ends or the page closes.
+    val flashlightDemo = demo == IslandDemo.Flashlight
+    DisposableEffect(flashlightDemo) { onDispose { if (flashlightDemo) flashlight.adjustBrightness(0f) } }
     LaunchedEffect(launched) { launch.animateTo(if (launched != null) 1f else 0f, spring(0.86f, 420f)) }
     var timerRunning by remember { mutableStateOf(true) }
     var callAnswered by remember { mutableStateOf(false) }
@@ -146,6 +151,16 @@ fun DynamicIslandContent() {
             demo = null
         }
     }
+
+    val closeLaunch: () -> Unit = {
+        val d = launched
+        launched = null
+        if (d != null && demo == d) {
+            presentation = if (d == IslandDemo.TwoActivities) DynamicIslandPresentation.Minimal else DynamicIslandPresentation.Compact
+        }
+    }
+    // Back closes the opened app and returns to the running activity instead of leaving the page.
+    BackHandler(launched != null, closeLaunch)
 
     val bg = if (isGlassDark()) Color.Black else Color(0xFFF2F2F7)
     Box(Modifier.fillMaxSize().background(bg)) {
@@ -194,18 +209,13 @@ fun DynamicIslandContent() {
         // Android's status bar window takes touches over its own strip, so the island sits just below it.
         Box(Modifier.fillMaxSize().statusBarsPadding()) {
         if (launch.value > 0.001f || launched != null) {
-            AppLaunchWindow(launched?.title ?: "", launch.value) {
-                val d = launched
-                launched = null
-                if (d != null && demo == d) {
-                    presentation = if (d == IslandDemo.TwoActivities) DynamicIslandPresentation.Minimal else DynamicIslandPresentation.Compact
-                }
-            }
+            AppLaunchWindow(launched?.title ?: "", launch.value, closeLaunch)
         }
         LiquidDynamicIsland(
             presentation = presentation,
             onPresentationChange = { presentation = if (it == DynamicIslandPresentation.Compact && d == IslandDemo.TwoActivities) DynamicIslandPresentation.Minimal else it },
-            onClick = { if (d != null) { launched = d; presentation = DynamicIslandPresentation.Idle } },
+            // Ring/Silent and charging alerts don't open an app when tapped, as on iOS.
+            onClick = { if (d != null && d != IslandDemo.Silent && d != IslandDemo.Charging) { launched = d; presentation = DynamicIslandPresentation.Idle } },
             expandedHeight = when (d) {
                 IslandDemo.Silent, IslandDemo.Charging -> 57.dp
                 IslandDemo.Call, IslandDemo.Recording -> 76.dp
