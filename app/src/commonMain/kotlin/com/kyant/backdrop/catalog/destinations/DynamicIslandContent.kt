@@ -48,7 +48,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.graphicsLayer
 import com.kyant.backdrop.catalog.components.FlashlightSource
 import com.kyant.backdrop.catalog.components.LiquidIslandFlashlight
-import com.kyant.backdrop.catalog.components.rememberFlashlightSource
+import com.kyant.backdrop.catalog.utils.rememberCatalogFlashlight
+import androidx.compose.foundation.layout.requiredSize
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -110,7 +111,7 @@ fun DynamicIslandContent() {
     var presentation by remember { mutableStateOf(DynamicIslandPresentation.Idle) }
     var seconds by remember { mutableIntStateOf(5 * 60) }
     var playing by remember { mutableStateOf(true) }
-    val flashlight = rememberFlashlightSource()
+    val flashlight = rememberCatalogFlashlight()
     var lastTap by remember { mutableStateOf("") }
     var timerRunning by remember { mutableStateOf(true) }
     var callAnswered by remember { mutableStateOf(false) }
@@ -299,9 +300,9 @@ private fun ColumnScope.ExpandedBottom(
             BasicText("Coastal Lines", style = TextStyle(White, 18.sp, FontWeight.SemiBold))
             BasicText("Reference Audio", Modifier.padding(top = 4.dp), style = TextStyle(Gray, 14.sp))
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                TransportButton({}) { GlassIcon(GlassIcons.Backward, White, Modifier.size(52.dp)) }
+                TransportButton({}) { GlassIcon(GlassIcons.Backward, White, Modifier.requiredSize(70.dp)) }
                 TransportButton(onPlay) { GlassIcon(if (playing) GlassIcons.Pause else GlassIcons.Play, White, Modifier.size(40.dp)) }
-                TransportButton({}) { GlassIcon(GlassIcons.Forward, White, Modifier.size(52.dp)) }
+                TransportButton({}) { GlassIcon(GlassIcons.Forward, White, Modifier.requiredSize(70.dp)) }
             }
         }
         IslandDemo.Flashlight -> LiquidIslandFlashlight(flashlight, Modifier.fillMaxWidth().height(250.dp))
