@@ -47,6 +47,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.graphicsLayer
 import com.kyant.backdrop.catalog.components.FlashlightSource
+import com.kyant.backdrop.catalog.components.MutableNowPlayingSource
+import com.kyant.backdrop.catalog.components.NowPlayingSource
 import com.kyant.backdrop.catalog.components.LiquidIslandFlashlight
 import com.kyant.backdrop.catalog.utils.rememberCatalogFlashlight
 import androidx.compose.foundation.layout.requiredSize
@@ -117,7 +119,10 @@ fun DynamicIslandContent() {
     var demo by remember { mutableStateOf<IslandDemo?>(null) }
     var presentation by remember { mutableStateOf(DynamicIslandPresentation.Idle) }
     var seconds by remember { mutableIntStateOf(5 * 60) }
-    var playing by remember { mutableStateOf(true) }
+    // Any NowPlayingSource works here; on Android an app passes rememberMediaControllerNowPlaying(controller) to show the
+    // playing track's title, artist and cover art.
+    val nowPlaying = remember { MutableNowPlayingSource("Coastal Lines", "Reference Audio", isPlaying = true, durationMillis = 214_000L) }
+    val playing = nowPlaying.isPlaying
     val flashlight = rememberCatalogFlashlight()
     // Tapping a compact activity opens its app: the window grows out of the island (iOS 26.5 tap-to-open capture).
     var launched by remember { mutableStateOf<IslandDemo?>(null) }
@@ -223,11 +228,11 @@ fun DynamicIslandContent() {
                 IslandDemo.Call, IslandDemo.Recording, IslandDemo.Timer, IslandDemo.TwoActivities -> 0.dp
                 else -> LiquidDynamicIslandDefaults.IdleWidth - 12.dp
             },
-            compactLeading = { if (d != null) CompactLeading(d, playing) },
+            compactLeading = { if (d != null) CompactLeading(d, nowPlaying) },
             compactTrailing = { if (d != null) CompactTrailing(d, seconds, playing) },
             minimal = { Box(Modifier.size(22.dp).clip(RoundedRectangle(6.dp)).background(Brush.linearGradient(listOf(Pink, Color(0xFF5E5CE6))))) },
             // Long-pressing the two-activity island expands the attached one (the timer).
-            expandedLeading = { if (d != null) ExpandedLeading(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d) },
+            expandedLeading = { if (d != null) ExpandedLeading(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, nowPlaying) },
             expandedTrailing = { if (d != null) ExpandedTrailing(
                     if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, seconds, callAnswered,
                     onAnswer = { callAnswered = true; presentation = DynamicIslandPresentation.Compact },
@@ -236,7 +241,7 @@ fun DynamicIslandContent() {
             },
             expandedCenter = { if (d != null) ExpandedCenter(d) },
             expandedBottom = {
-                if (d != null) ExpandedBottom(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, seconds, timerRunning, { timerRunning = !timerRunning }, playing, { playing = !playing }, flashlight) {
+                if (d != null) ExpandedBottom(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, seconds, timerRunning, { timerRunning = !timerRunning }, nowPlaying, flashlight) {
                     demo = null; presentation = DynamicIslandPresentation.Idle
                 }
             },
@@ -248,9 +253,9 @@ fun DynamicIslandContent() {
 private fun clock(s: Int) = "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
 
 @Composable
-private fun CompactLeading(d: IslandDemo, playing: Boolean) = when (d) {
+private fun CompactLeading(d: IslandDemo, np: NowPlayingSource) = when (d) {
     IslandDemo.Timer, IslandDemo.TwoActivities -> GlassIcon(GlassIcons.Clock, Orange, Modifier.size(18.dp))
-    IslandDemo.Music -> Artwork(22.dp, 6.dp)
+    IslandDemo.Music -> Artwork(np.artwork, 22.dp, 6.dp)
     IslandDemo.Flashlight -> GlassIcon(FlashlightIcon, White, Modifier.size(18.dp))
     IslandDemo.Delivery -> GlassIcon(PackageIcon, Teal, Modifier.size(16.dp))
     IslandDemo.Call -> GlassIcon(PhoneIcon, Green, Modifier.size(18.dp))
@@ -270,9 +275,9 @@ private fun CompactTrailing(d: IslandDemo, seconds: Int, playing: Boolean) = whe
 }
 
 @Composable
-private fun ExpandedLeading(d: IslandDemo) = when (d) {
+private fun ExpandedLeading(d: IslandDemo, np: NowPlayingSource) = when (d) {
     IslandDemo.Timer -> GlassIcon(GlassIcons.Clock, Orange, Modifier.size(24.dp))
-    IslandDemo.Music -> Artwork(35.dp, 8.dp)
+    IslandDemo.Music -> Artwork(np.artwork, 33.dp, 8.dp)
     IslandDemo.Delivery -> GlassIcon(PackageIcon, Teal, Modifier.size(28.dp))
     IslandDemo.Call -> Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(50.dp).clip(RoundedRectangle(25.dp)).background(Color(0xFF636366)), contentAlignment = Alignment.Center) {
@@ -327,8 +332,7 @@ private fun ColumnScope.ExpandedBottom(
     seconds: Int,
     timerRunning: Boolean,
     onToggleTimer: () -> Unit,
-    playing: Boolean,
-    onPlay: () -> Unit,
+    np: NowPlayingSource,
     flashlight: FlashlightSource,
     onEnd: () -> Unit,
 ) {
@@ -337,12 +341,12 @@ private fun ColumnScope.ExpandedBottom(
         IslandDemo.Timer -> BasicText("Timer", Modifier.padding(top = 4.dp), style = TextStyle(White, 16.sp, FontWeight.SemiBold))
         // Sizes measured from the iOS 26.5 Now Playing activity: 20pt title, 15pt subtitle, transport glyphs ~31pt wide 71pt apart.
         IslandDemo.Music -> {
-            BasicText("Coastal Lines", style = TextStyle(White, 18.sp, FontWeight.SemiBold))
-            BasicText("Reference Audio", Modifier.padding(top = 4.dp), style = TextStyle(Gray, 14.sp))
+            BasicText(np.title, style = TextStyle(White, 18.sp, FontWeight.SemiBold), maxLines = 1)
+            BasicText(np.artist, Modifier.padding(top = 4.dp), style = TextStyle(Gray, 14.sp), maxLines = 1)
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                TransportButton({}) { GlassIcon(GlassIcons.Backward, White, Modifier.requiredSize(70.dp)) }
-                TransportButton(onPlay) { GlassIcon(if (playing) GlassIcons.Pause else GlassIcons.Play, White, Modifier.size(40.dp)) }
-                TransportButton({}) { GlassIcon(GlassIcons.Forward, White, Modifier.requiredSize(70.dp)) }
+                TransportButton(np::skipToPrevious) { GlassIcon(GlassIcons.Backward, White, Modifier.requiredSize(70.dp)) }
+                TransportButton(np::playPause) { GlassIcon(if (np.isPlaying) GlassIcons.Pause else GlassIcons.Play, White, Modifier.size(40.dp)) }
+                TransportButton(np::skipToNext) { GlassIcon(GlassIcons.Forward, White, Modifier.requiredSize(70.dp)) }
             }
         }
         IslandDemo.Flashlight -> LiquidIslandFlashlight(flashlight, Modifier.fillMaxWidth().height(250.dp))
@@ -464,7 +468,11 @@ private fun AppLaunchWindow(title: String, progress: Float, onClose: () -> Unit)
 
 /** The playing track's cover art, as iOS shows it in the Now Playing island. */
 @Composable
-private fun Artwork(size: androidx.compose.ui.unit.Dp, radius: androidx.compose.ui.unit.Dp) {
+private fun Artwork(art: androidx.compose.ui.graphics.ImageBitmap?, size: androidx.compose.ui.unit.Dp, radius: androidx.compose.ui.unit.Dp) {
+    if (art != null) {
+        androidx.compose.foundation.Image(art, null, Modifier.size(size).clip(RoundedRectangle(radius)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        return
+    }
     androidx.compose.foundation.Image(
         org.jetbrains.compose.resources.painterResource(Res.drawable.wallpaper_light),
         null,
