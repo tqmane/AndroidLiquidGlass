@@ -24,6 +24,7 @@ enum class CatalogDestination {
     CustomGlass,
 
     LockScreen,
+    DynamicIsland,
     ControlCenter,
     Magnifier,
 
