@@ -421,15 +421,15 @@ private fun FlashlightControl(
         }
         // Soft cone of light: stacked wedges fade its edges like the iOS bloom.
         if (brightness > 0f) {
-            repeat(5) { k ->
-                val spread = beamDeg * (0.7f + 0.22f * k)
-                val reach = rBeam * (1.25f + 0.08f * k)
+            repeat(12) { k ->
+                val spread = beamDeg * (0.6f + 0.09f * k)
+                val reach = rBeam * (1.2f + 0.03f * k)
                 val cone = Path().apply {
                     moveTo(o.x, o.y)
                     arcTo(Rect(o, reach), -90f - spread, 2 * spread, false)
                     close()
                 }
-                drawPath(cone, Brush.radialGradient(listOf(Beam.copy(alpha = 0.22f * brightness), Beam.copy(alpha = 0.07f * brightness), Color.Transparent), o, reach))
+                drawPath(cone, Brush.radialGradient(listOf(Beam.copy(alpha = 0.1f * brightness), Beam.copy(alpha = 0.03f * brightness), Color.Transparent), o, reach))
             }
             drawCircle(Brush.radialGradient(listOf(Beam.copy(alpha = 0.75f * brightness), Beam.copy(alpha = 0.2f * brightness), Color.Transparent), o, h * 0.16f), h * 0.16f, o)
         }
