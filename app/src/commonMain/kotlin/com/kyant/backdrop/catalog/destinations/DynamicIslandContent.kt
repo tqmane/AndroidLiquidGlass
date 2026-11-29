@@ -40,6 +40,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -178,7 +184,7 @@ fun DynamicIslandContent() {
                 IslandDemo.Flashlight -> 300.dp
                 IslandDemo.Delivery -> 102.dp
                 IslandDemo.Timer, IslandDemo.TwoActivities -> 128.dp
-                else -> 168.dp
+                else -> 154.dp
             },
             // The flashlight control opens as a tall card, like iOS 26.
             expandedWidth = if (d == IslandDemo.Flashlight) 250.dp else null,
@@ -232,7 +238,7 @@ private fun CompactTrailing(d: IslandDemo, seconds: Int, playing: Boolean) = whe
 @Composable
 private fun ExpandedLeading(d: IslandDemo) = when (d) {
     IslandDemo.Timer -> GlassIcon(GlassIcons.Clock, Orange, Modifier.size(34.dp))
-    IslandDemo.Music -> Box(Modifier.size(52.dp).clip(RoundedRectangle(12.dp)).background(Brush.linearGradient(listOf(Pink, Color(0xFF5E5CE6)))))
+    IslandDemo.Music -> Box(Modifier.size(35.dp).clip(RoundedRectangle(8.dp)).background(Brush.linearGradient(listOf(Pink, Color(0xFF5E5CE6)))))
     IslandDemo.Delivery -> GlassIcon(PackageIcon, Teal, Modifier.size(28.dp))
     IslandDemo.Call -> Box(Modifier.size(44.dp).clip(RoundedRectangle(22.dp)).background(Color(0xFF636366)), contentAlignment = Alignment.Center) {
         BasicText("AK", style = TextStyle(White, 17.sp, FontWeight.SemiBold))
@@ -246,7 +252,7 @@ private fun ExpandedLeading(d: IslandDemo) = when (d) {
 @Composable
 private fun ExpandedTrailing(d: IslandDemo, seconds: Int, callAnswered: Boolean, onAnswer: () -> Unit, onDecline: () -> Unit) = when (d) {
     IslandDemo.Timer -> BasicText(clock(seconds), style = TextStyle(Orange, 40.sp, FontWeight.Light))
-    IslandDemo.Music -> Waveform(Pink, true, Modifier.size(28.dp, 20.dp))
+    IslandDemo.Music -> Waveform(Pink, true, Modifier.size(22.dp, 24.dp))
     IslandDemo.Delivery -> BasicText("8 min", style = TextStyle(Teal, 20.sp, FontWeight.SemiBold))
     IslandDemo.Call -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         CircleButton(Red, onClick = onDecline) { GlassIcon(PhoneIcon, White, Modifier.size(20.dp)) }
@@ -289,21 +295,14 @@ private fun ColumnScope.ExpandedBottom(
             BasicText("Timer", Modifier.align(Alignment.CenterVertically), style = TextStyle(Orange, 17.sp))
             CircleButton(Color(0xFF3A3A3C), 52, onEnd) { GlassIcon(GlassIcons.Close, White, Modifier.size(22.dp)) }
         }
+        // Sizes measured from the iOS 26.5 Now Playing activity: 20pt title, 15pt subtitle, transport glyphs ~31pt wide 71pt apart.
         IslandDemo.Music -> {
-            BasicText("Midnight City", style = TextStyle(White, 17.sp, FontWeight.SemiBold))
-            BasicText("M83", style = TextStyle(Gray, 15.sp))
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BasicText("1:12", style = TextStyle(Gray, 11.sp))
-                Box(Modifier.weight(1f).padding(horizontal = 8.dp).height(5.dp).clip(RoundedRectangle(3.dp)).background(Color(0xFF48484A))) {
-                    Box(Modifier.fillMaxWidth(0.3f).height(5.dp).background(White))
-                }
-                BasicText("-2:51", style = TextStyle(Gray, 11.sp))
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                GlassIcon(GlassIcons.Backward, White, Modifier.size(28.dp))
-                Box(Modifier.clickableNoIndication(onPlay)) { GlassIcon(if (playing) GlassIcons.Pause else GlassIcons.Play, White, Modifier.size(34.dp)) }
-                GlassIcon(GlassIcons.Forward, White, Modifier.size(28.dp))
+            BasicText("Coastal Lines", style = TextStyle(White, 20.sp, FontWeight.SemiBold))
+            BasicText("Reference Audio", Modifier.padding(top = 4.dp), style = TextStyle(Gray, 15.sp))
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                TransportButton({}) { GlassIcon(GlassIcons.Backward, White, Modifier.size(34.dp)) }
+                TransportButton(onPlay) { GlassIcon(if (playing) GlassIcons.Pause else GlassIcons.Play, White, Modifier.size(28.dp)) }
+                TransportButton({}) { GlassIcon(GlassIcons.Forward, White, Modifier.size(34.dp)) }
             }
         }
         IslandDemo.Flashlight -> FlashlightControl(torch, onTorch, beam, onBeam, Modifier.fillMaxWidth().height(250.dp))
@@ -469,4 +468,18 @@ private fun FlashlightControl(
         )
         drawRoundRect(bodyColor, Offset(o.x - 8.dp.toPx(), bodyTop + 10.dp.toPx()), Size(16.dp.toPx(), 38.dp.toPx()), CornerRadius(4.dp.toPx()))
     }
+}
+
+/** A transport control: a 71pt-wide hit area whose glyph dims and shrinks while pressed, like iOS. */
+@Composable
+private fun TransportButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val s by animateFloatAsState(if (pressed) 0.86f else 1f, spring(0.6f, 700f))
+    Box(
+        Modifier.width(71.dp).height(36.dp)
+            .clickable(interaction, null, role = Role.Button, onClick = onClick)
+            .graphicsLayer { scaleX = s; scaleY = s; alpha = if (pressed) 0.55f else 1f },
+        contentAlignment = Alignment.Center
+    ) { content() }
 }

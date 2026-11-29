@@ -90,7 +90,7 @@ object LiquidDynamicIslandDefaults {
     val MinimalGap: Dp = 10.dp
     val ExpandedInset: Dp = 14.dp
     val ExpandedCornerRadius: Dp = 44.dp
-    val ExpandedPadding: Dp = 20.dp
+    val ExpandedPadding: Dp = 24.dp
 }
 
 /**
@@ -287,7 +287,7 @@ fun BoxScope.LiquidDynamicIsland(
                     scaleX = s
                     scaleY = s
                     transformOrigin = TransformOrigin(0.5f, 0f)
-                }.blur(12.dp * (1f - expandedAlpha)).padding(horizontal = d.ExpandedPadding, vertical = 14.dp)
+                }.blur(12.dp * (1f - expandedAlpha)).padding(start = d.ExpandedPadding, end = d.ExpandedPadding, top = 17.dp, bottom = 14.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart, content = expandedLeading)
