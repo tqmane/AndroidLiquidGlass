@@ -1,5 +1,8 @@
 package com.kyant.backdrop.catalog.components
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlin.math.roundToInt
 import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.core.animateFloatAsState
@@ -274,6 +277,13 @@ internal fun StackedMenuContent(
     }
 }
 
+/** A level under a stacked submenu: its rows leave keyboard focus and the accessibility tree until it is uncovered. */
+private val CoveredLevel = Modifier
+    .clearAndSetSemantics {}
+    .focusProperties { canFocus = false }
+    .focusGroup()
+    .focusProperties { onEnter = { cancelFocusChange() } }
+
 @Composable
 private fun MenuLevel(covered: Boolean, onUncover: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val dim by animateFloatAsState(if (covered) 0.35f else 1f, spring(1f, 500f))
@@ -281,6 +291,7 @@ private fun MenuLevel(covered: Boolean, onUncover: () -> Unit, content: @Composa
         Column(
             Modifier
                 .graphicsLayer { alpha = dim }
+                .then(if (covered) CoveredLevel else Modifier)
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = 8.dp),
             content = content
@@ -315,6 +326,7 @@ private fun SubmenuPanel(covered: Boolean, onUncover: () -> Unit, content: @Comp
         Column(
             Modifier
                 .graphicsLayer { alpha = dim }
+                .then(if (covered) CoveredLevel else Modifier)
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = 8.dp),
             content = content
