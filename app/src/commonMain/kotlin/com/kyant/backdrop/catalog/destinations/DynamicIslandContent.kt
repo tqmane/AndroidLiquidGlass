@@ -209,7 +209,7 @@ fun DynamicIslandContent() {
             expandedHeight = when (d) {
                 IslandDemo.Silent, IslandDemo.Charging -> 57.dp
                 IslandDemo.Call, IslandDemo.Recording -> 76.dp
-                IslandDemo.Flashlight -> 300.dp
+                IslandDemo.Flashlight -> 370.dp
                 IslandDemo.Delivery -> 102.dp
                 IslandDemo.Timer -> 85.dp
                 IslandDemo.TwoActivities -> 128.dp
@@ -344,12 +344,12 @@ private fun ColumnScope.ExpandedBottom(
             BasicText(np.title, style = TextStyle(White, 18.sp, FontWeight.SemiBold), maxLines = 1)
             BasicText(np.artist, Modifier.padding(top = 4.dp), style = TextStyle(Gray, 14.sp), maxLines = 1)
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                TransportButton(np::skipToPrevious) { GlassIcon(GlassIcons.Backward, White, Modifier.requiredSize(70.dp)) }
-                TransportButton(np::playPause) { GlassIcon(if (np.isPlaying) GlassIcons.Pause else GlassIcons.Play, White, Modifier.size(40.dp)) }
-                TransportButton(np::skipToNext) { GlassIcon(GlassIcons.Forward, White, Modifier.requiredSize(70.dp)) }
+                TransportButton(np::skipToPrevious) { GlassIcon(GlassIcons.Backward, White, Modifier.requiredSize(46.dp)) }
+                TransportButton(np::playPause) { GlassIcon(if (np.isPlaying) GlassIcons.Pause else GlassIcons.Play, White, Modifier.size(26.dp)) }
+                TransportButton(np::skipToNext) { GlassIcon(GlassIcons.Forward, White, Modifier.requiredSize(46.dp)) }
             }
         }
-        IslandDemo.Flashlight -> LiquidIslandFlashlight(flashlight, Modifier.fillMaxWidth().height(250.dp))
+        IslandDemo.Flashlight -> LiquidIslandFlashlight(flashlight, Modifier.fillMaxWidth().height(320.dp))
         IslandDemo.Delivery -> {
             BasicText("Out for delivery", Modifier.padding(top = 0.dp), style = TextStyle(White, 17.sp, FontWeight.SemiBold))
             Spacer(Modifier.height(8.dp))

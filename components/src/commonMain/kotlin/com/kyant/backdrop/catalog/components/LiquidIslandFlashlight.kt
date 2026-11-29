@@ -79,7 +79,7 @@ fun LiquidIslandFlashlight(
                     arcTo(Rect(o, reach), -90f - spread, 2 * spread, false)
                     close()
                 }
-                drawPath(cone, Brush.radialGradient(listOf(FlashlightBeam.copy(alpha = 0.1f * brightness), FlashlightBeam.copy(alpha = 0.03f * brightness), Color.Transparent), o, reach))
+                drawPath(cone, Brush.radialGradient(listOf(FlashlightBeam.copy(alpha = 0.32f * brightness), FlashlightBeam.copy(alpha = 0.1f * brightness), Color.Transparent), o, reach))
             }
             drawCircle(Brush.radialGradient(listOf(FlashlightBeam.copy(alpha = 0.75f * brightness), FlashlightBeam.copy(alpha = 0.2f * brightness), Color.Transparent), o, h * 0.16f), h * 0.16f, o)
         }
