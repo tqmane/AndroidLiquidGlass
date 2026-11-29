@@ -2,6 +2,9 @@ package com.kyant.backdrop.catalog.destinations
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -35,7 +38,11 @@ fun BottomTabsContent() {
     val iconColorFilter = ColorFilter.tint(contentColor)
 
     BackdropDemoScaffold { backdrop ->
-        Column(verticalArrangement = Arrangement.spacedBy(32f.dp)) {
+        // Scrolls and clears the scaffold's bottom "Pick an image" button on short (landscape) windows.
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(vertical = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(32f.dp)
+        ) {
             Block {
                 var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
 

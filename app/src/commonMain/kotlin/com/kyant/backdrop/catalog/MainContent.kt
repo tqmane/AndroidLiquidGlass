@@ -35,6 +35,7 @@ import com.kyant.backdrop.catalog.destinations.GlassPlaygroundContent
 import com.kyant.backdrop.catalog.destinations.HomeContent
 import com.kyant.backdrop.catalog.destinations.LazyScrollContainerContent
 import com.kyant.backdrop.catalog.destinations.LockScreenContent
+import com.kyant.backdrop.catalog.destinations.DynamicIslandContent
 import com.kyant.backdrop.catalog.destinations.MagnifierContent
 import com.kyant.backdrop.catalog.destinations.ProgressiveBlurContent
 import com.kyant.backdrop.catalog.destinations.ScrollContainerContent
@@ -77,6 +78,7 @@ fun MainContent() {
             CatalogDestination.CustomGlass -> CustomGlassContent()
 
             CatalogDestination.LockScreen -> LockScreenContent()
+            CatalogDestination.DynamicIsland -> DynamicIslandContent()
             CatalogDestination.ControlCenter -> ControlCenterContent()
             CatalogDestination.Magnifier -> MagnifierContent()
 

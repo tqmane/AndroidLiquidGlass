@@ -63,6 +63,7 @@ fun HomeContent(onNavigate: (CatalogDestination) -> Unit) {
             ListItem({ onNavigate(CatalogDestination.TabsSidebar) }, "Adaptive tab bar & sidebar (iPad top tabs)")
 
             Subtitle("System UIs")
+            ListItem({ onNavigate(CatalogDestination.DynamicIsland) }, "Dynamic Island & Live Activities")
             ListItem({ onNavigate(CatalogDestination.LockScreen) }, "Lock screen (SDF texture)")
             ListItem({ onNavigate(CatalogDestination.ControlCenter) }, "Control center")
             ListItem({ onNavigate(CatalogDestination.Magnifier) }, "Magnifier")
