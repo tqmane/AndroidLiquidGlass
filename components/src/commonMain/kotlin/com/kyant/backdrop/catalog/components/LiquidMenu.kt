@@ -64,7 +64,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.shapes.RoundedRectangle
 
-/** An entry of a [LiquidMenu] / [LiquidContextMenu]. [iconTint] colors the row's icon (checked rows too); null uses the title color. */
+/** An entry of a [LiquidMenu] / [LiquidContextMenu]. [iconTint] colors the row's icon (checked rows too); null uses the title color. [titleColor] overrides the title color (and the icon, without [iconTint]). */
 sealed interface MenuEntry {
     data class Action(
         val title: String,
@@ -74,6 +74,7 @@ sealed interface MenuEntry {
         val enabled: Boolean = true,
         val subtitle: String? = null,
         val iconTint: Color? = null,
+        val titleColor: Color? = null,
         val onClick: () -> Unit = {},
     ) : MenuEntry
 
@@ -248,6 +249,7 @@ internal fun MenuEntries(
                 subtitle = entry.subtitle,
                 icon = if (entry.checked && !gutter) icons.check else entry.icon,
                 color = when {
+                    entry.titleColor != null -> entry.titleColor
                     entry.destructive -> GlassColors.destructive()
                     else -> GlassColors.label()
                 }.let { if (entry.enabled) it else it.copy(alpha = 0.3f) },

@@ -254,3 +254,35 @@ fun Modifier.liquidGlassPanel(
         }
     )
 }
+
+/** [liquidGlassPanel] whose fill and blur are read at draw time, so animating them doesn't recompose the caller. */
+@Composable
+internal fun Modifier.liquidGlassPanelDeferred(
+    backdrop: Backdrop,
+    shape: () -> Shape,
+    containerColor: () -> Color,
+    blurRadius: () -> Dp,
+    refractionHeight: Dp = 16.dp,
+    refractionAmount: Dp = 32.dp,
+    exportedBackdrop: LayerBackdrop? = null,
+    highlightStyle: Highlight? = glassPanelHighlight(),
+): Modifier {
+    val glass = LocalLiquidGlassStyle.current
+    val isLightTheme = !isGlassDark()
+    return drawBackdrop(
+        backdrop = backdrop,
+        shape = shape,
+        effects = {
+            vibrancy()
+            blur((blurRadius().toPx()) * glass.blur)
+            lens((refractionHeight.toPx()) * glass.refraction, (refractionAmount.toPx()) * glass.refraction, depthEffect = true)
+        },
+        highlight = highlightStyle?.let { { it } },
+        shadow = { Shadow(radius = 40.dp, color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.4f)) },
+        exportedBackdrop = exportedBackdrop,
+        onDrawSurface = {
+            val surface = containerColor()
+            drawRect(surface.copy(alpha = (surface.alpha * glass.opacity).coerceIn(0f, 1f)))
+        }
+    )
+}

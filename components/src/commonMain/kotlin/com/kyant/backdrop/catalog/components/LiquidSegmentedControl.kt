@@ -1,5 +1,6 @@
 package com.kyant.backdrop.catalog.components
 
+import kotlin.math.ceil
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -174,9 +175,10 @@ fun LiquidSegmentedControl(
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val animationScope = rememberCoroutineScope()
     val textMeasurer = rememberTextMeasurer()
+    // Measured at the selected (widest) weight so a label never truncates when it turns bold.
     val textStyle = TextStyle(
         fontSize = LiquidSegmentedControlDefaults.LabelFontSize,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
     )
     val contentWidths = remember(segments, textMeasurer, density.fontScale) {
         segments.map { segment ->
@@ -196,7 +198,8 @@ fun LiquidSegmentedControl(
             val padding = with(density) {
                 LiquidSegmentedControlDefaults.HorizontalContentPadding.toPx() * 2f
             }
-            (labelWidth + imageWidth + spacing + padding).coerceAtLeast(padding)
+            val thumbInset = with(density) { LiquidSegmentedControlDefaults.ThumbInset.toPx() * 2f }
+            ceil(labelWidth + imageWidth + spacing + padding + thumbInset).coerceAtLeast(padding)
         }
     }
     val contentWidth = with(density) { contentWidths.sum().toDp() }

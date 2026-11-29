@@ -63,7 +63,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -182,9 +181,11 @@ fun BoxScope.LiquidAlert(
 
 @Composable
 private fun AlertTextFields(fields: List<AlertTextField>, visible: Boolean) {
-    val first = remember { FocusRequester() }
+    // One requester per field: Next hands focus straight to the next field, so the IME stays up and only
+    // restarts its input. moveFocus(Down) searched the layout and dropped the keyboard on the way.
+    val requesters = remember(fields.size) { List(fields.size) { FocusRequester() } }
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(visible) { if (visible) first.requestFocus() else focusManager.clearFocus() }
+    LaunchedEffect(visible) { if (visible) requesters.firstOrNull()?.requestFocus() else focusManager.clearFocus() }
     // iOS 26: one field is a capsule; several share one rounded group split by inset separators.
     Column(
         Modifier.fillMaxWidth()
@@ -199,7 +200,7 @@ private fun AlertTextFields(fields: List<AlertTextField>, visible: Boolean) {
             BasicTextField(
                 field.value,
                 field.onValueChange,
-                Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(first) else Modifier),
+                Modifier.fillMaxWidth().focusRequester(requesters[i]),
                 singleLine = true,
                 textStyle = TextStyle(GlassColors.label(), 17.sp),
                 cursorBrush = SolidColor(GlassColors.accent()),
@@ -208,7 +209,10 @@ private fun AlertTextFields(fields: List<AlertTextField>, visible: Boolean) {
                     keyboardType = field.keyboardType,
                     imeAction = if (last) ImeAction.Done else ImeAction.Next
                 ),
-                keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+                keyboardActions = KeyboardActions(
+                    onNext = { requesters.getOrNull(i + 1)?.requestFocus() },
+                    onDone = { focusManager.clearFocus() },
+                ),
                 decorationBox = { inner ->
                     Box(
                         Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
