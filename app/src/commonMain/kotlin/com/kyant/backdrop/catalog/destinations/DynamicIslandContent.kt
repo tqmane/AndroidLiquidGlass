@@ -126,6 +126,7 @@ fun DynamicIslandContent() {
                         .background(if (isGlassDark()) Color(0xFF1C1C1E) else Color.White)
                         .clickableNoIndication {
                             demo = d
+                            if (d == IslandDemo.Timer || d == IslandDemo.TwoActivities) seconds = 5 * 60
                             presentation = when (d) {
                                 IslandDemo.Silent, IslandDemo.Charging -> DynamicIslandPresentation.Idle
                                 IslandDemo.TwoActivities -> DynamicIslandPresentation.Minimal
