@@ -44,7 +44,6 @@ fun VideoPlayerContent() {
         LiquidVideoPlayer(
             state,
             Modifier.fillMaxSize().background(Color.Black),
-            captionText = ::caption,
             onClose = { state.fullscreen = false }
         ) { NightSkyFrame() }
         return
@@ -66,8 +65,7 @@ fun VideoPlayerContent() {
         )
         LiquidVideoPlayer(
             state,
-            Modifier.padding(horizontal = 16.dp).widthIn(max = maxPlayerWidth).fillMaxWidth().aspectRatio(16f / 9f),
-            captionText = ::caption
+            Modifier.padding(horizontal = 16.dp).widthIn(max = maxPlayerWidth).fillMaxWidth().aspectRatio(16f / 9f)
         ) { NightSkyFrame() }
         BasicText(
             "Night over the mountains",
@@ -115,4 +113,3 @@ private fun NightSkyFrame() {
     }
 }
 
-private fun caption(language: String) = if (language == "Japanese") "山の上の夜" else "Night over the mountains"
