@@ -460,11 +460,16 @@ private fun BoxScope.CascadeSubmenus(
                 val row = submenus.rows[sub]?.takeIf { it.isAttached }?.let { o.localBoundingBoxOf(it, false) } ?: return@layout
                 val fitsRight = parent.right - overlap + panel.width <= maxW - margin
                 val fitsLeft = parent.left + overlap - panel.width >= margin
-                val toLeft = if (left == true) fitsLeft || !fitsRight else !fitsRight && fitsLeft
+                val beside = fitsLeft || fitsRight
+                val toLeft = if (beside) {
+                    if (left == true) fitsLeft || !fitsRight else !fitsRight && fitsLeft
+                } else parent.left > maxW - parent.right
                 left = toLeft
                 val x = (if (toLeft) parent.left + overlap - panel.width else parent.right - overlap)
                     .roundToInt().coerceIn(margin, (maxW - panel.width - margin).coerceAtLeast(margin))
-                val y = (row.top.roundToInt() - inset).coerceIn(margin, (maxH - panel.height - margin).coerceAtLeast(margin))
+                // With no room on either side the panel would cover its parent, so it opens below the opening row.
+                val top = if (beside) row.top.roundToInt() - inset else row.bottom.roundToInt()
+                val y = top.coerceIn(margin, (maxH - panel.height - margin).coerceAtLeast(margin))
                 val origin = TransformOrigin(if (toLeft) 1f else 0f, ((row.center.y - y) / panel.height).coerceIn(0f, 1f))
                 val appear = submenus.appear[sub]
                 panel.placeWithLayer(x, y) {
