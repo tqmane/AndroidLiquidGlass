@@ -86,6 +86,31 @@ fun BottomTabsContent() {
                     }
                 }
             }
+            Block {
+                var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
+
+                LiquidBottomTabs(
+                    selectedTabIndex = { selectedTabIndex },
+                    onTabSelected = { selectedTabIndex = it },
+                    backdrop = null, // Reduce Transparency: opaque bar and pill
+                    tabsCount = 3,
+                    modifier = Modifier.padding(horizontal = 36f.dp)
+                ) {
+                    repeat(3) { index ->
+                        LiquidBottomTab({ selectedTabIndex = index }) {
+                            Box(
+                                Modifier
+                                    .size(28f.dp)
+                                    .paint(airplaneModeIcon, colorFilter = iconColorFilter)
+                            )
+                            BasicText(
+                                "Tab ${index + 1}",
+                                style = TextStyle(contentColor, 12f.sp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

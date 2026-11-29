@@ -20,7 +20,8 @@ fun BackdropEffectScope.lens(
     chromaticAberration: Boolean = false
 ) {
     if (!isRuntimeShaderSupported()) return
-    if (refractionHeight <= 0f || refractionAmount <= 0f) return
+    // A sub-pixel lens (a press spring settling near 0) degenerates into a seam along the shape's center line.
+    if (refractionHeight < 0.5f || refractionAmount < 0.5f) return
 
     if (padding > 0f) {
         padding = (padding - refractionHeight).fastCoerceAtLeast(0f)
