@@ -221,10 +221,21 @@ fun BoxScope.LiquidContextMenu(
             val top = if (previewSize == null) anchorBounds.top - origin.y
             else (anchorBounds.center.y - origin.y - previewHeight / 2)
                 .coerceIn(margin, (container.height - previewHeight - margin).coerceAtLeast(margin))
+            // Menu below the preview, else above it. When neither fits, the preview moves up and shrinks
+            // so the menu fits under it, as iOS does on short screens.
+            fun place(): Triple<Float, Float, Float> { // preview layout top, menu top, preview scale
+                val gap = 12.dp.toPx()
+                val bottom = container.height - margin
+                if (top + previewHeight + gap + menuHeight <= bottom) return Triple(top, top + previewHeight + gap, 1f)
+                if (top - gap - menuHeight >= margin) return Triple(top, top - gap - menuHeight, 1f)
+                val fit = ((bottom - margin - menuHeight - gap) / previewHeight).coerceIn(0.5f, 1f)
+                val visualTop = (bottom - menuHeight - gap - previewHeight * fit).coerceAtLeast(margin)
+                return Triple(visualTop - previewHeight * (1f - fit) / 2f, visualTop + previewHeight * fit + gap, fit)
+            }
             Box(
                 Modifier
                     .align(Alignment.TopStart)
-                    .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
+                    .offset { IntOffset(left.roundToInt(), place().first.roundToInt()) }
                     .size(previewWidth.toDp(), previewHeight.toDp())
                     .drawWithContent {
                         if (placed) {
@@ -233,7 +244,7 @@ fun BoxScope.LiquidContextMenu(
                         }
                     }
                     .graphicsLayer {
-                        val s = lift.value
+                        val s = lift.value * place().third
                         scaleX = s
                         scaleY = s
                         shadowElevation = 24.dp.toPx() * p.coerceIn(0f, 1f)
@@ -248,8 +259,7 @@ fun BoxScope.LiquidContextMenu(
                     .align(Alignment.TopStart)
                     .offset {
                         val x = left.coerceIn(margin, (container.width - 250.dp.toPx() - margin).coerceAtLeast(margin))
-                        val below = top + previewHeight + 12.dp.toPx()
-                        val y = if (below + menuHeight > container.height - margin) top - 12.dp.toPx() - menuHeight else below
+                        val y = place().second
                         IntOffset(x.roundToInt(), y.coerceIn(margin, (container.height - menuHeight - margin).coerceAtLeast(margin)).roundToInt())
                     }
                     .onGloballyPositioned { menuHeight = it.size.height }
