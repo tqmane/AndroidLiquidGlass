@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -19,7 +20,7 @@ import androidx.compose.ui.unit.Density
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.internal.InverseLayerScope
 
-private val DefaultOnDraw: ContentDrawScope.() -> Unit = { drawContent() }
+internal val DefaultOnDraw: ContentDrawScope.() -> Unit = { drawContent() }
 
 @Composable
 fun rememberLayerBackdrop(
@@ -27,6 +28,9 @@ fun rememberLayerBackdrop(
     onDraw: ContentDrawScope.() -> Unit = DefaultOnDraw
 ): LayerBackdrop {
     return remember(graphicsLayer, onDraw) {
+        // Offscreen keeps the recorded content as a texture: glass that moves over it re-filters that texture instead of
+        // re-rasterizing every clip, path and icon of the content each frame.
+        graphicsLayer.compositingStrategy = CompositingStrategy.Offscreen
         LayerBackdrop(graphicsLayer, onDraw)
     }
 }

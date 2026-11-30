@@ -2,6 +2,7 @@ package com.kyant.backdrop.backdrops
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
@@ -53,8 +54,15 @@ private class LayerBackdropNode(
 ) : DrawModifierNode, GlobalPositionAwareModifierNode, Modifier.Node() {
 
     override fun ContentDrawScope.draw() {
-        drawContent()
-        recordLayer(backdrop.graphicsLayer) { backdrop.onDraw(this@draw) }
+        val layer = backdrop.graphicsLayer
+        if (backdrop.onDraw === DefaultOnDraw) {
+            // Same pixels on screen and in the backdrop: rasterize the content once into the layer and show that.
+            recordLayer(layer) { this@draw.drawContent() }
+            drawLayer(layer)
+        } else {
+            drawContent()
+            recordLayer(layer) { backdrop.onDraw(this@draw) }
+        }
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
