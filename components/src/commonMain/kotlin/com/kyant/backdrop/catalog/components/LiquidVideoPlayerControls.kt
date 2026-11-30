@@ -415,6 +415,13 @@ fun LiquidVolumeControl(
                         setProgress { state.volume = it.coerceIn(0f, 1f); true }
                     }
                     .pointerInput(Unit) {
+                        detectTapGestures {
+                            state.volume = (it.x / size.width).coerceIn(0f, 1f)
+                            state.muted = false
+                            onInteraction()
+                        }
+                    }
+                    .pointerInput(Unit) {
                         detectDragGestures { change, _ ->
                             state.volume = (change.position.x / size.width).coerceIn(0f, 1f)
                             state.muted = false
