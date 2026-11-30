@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
@@ -151,6 +152,10 @@ fun Modifier.contextMenuAnchor(onBounds: (Rect) -> Unit): Modifier =
  * iOS 26 context menu (`UIContextMenuInteraction`): the background blurs and dims, the
  * lifted [preview] is redrawn above it at [anchorBounds], and a Liquid Glass menu grows out
  * from under the preview.
+ *
+ * [previewSize] is the preview's own size (iOS `preferredContentSize`): when set, the preview is centered on
+ * [anchorBounds] and kept 16 dp inside the container, and the menu is placed against it. When null, the preview
+ * takes the source's size.
  */
 @Composable
 fun BoxScope.LiquidContextMenu(
@@ -160,8 +165,9 @@ fun BoxScope.LiquidContextMenu(
     anchorBounds: Rect,
     entries: List<MenuEntry>,
     state: LiquidContextMenuState? = null,
+    previewSize: DpSize? = null,
     preview: @Composable () -> Unit,
-) = LiquidContextMenu(expanded, onDismissRequest, backdrop, anchorBounds, entries, state, LiquidMenuIcons(), preview = preview)
+) = LiquidContextMenu(expanded, onDismissRequest, backdrop, anchorBounds, entries, state, LiquidMenuIcons(), previewSize = previewSize, preview = preview)
 
 @Composable
 fun BoxScope.LiquidContextMenu(
@@ -173,6 +179,7 @@ fun BoxScope.LiquidContextMenu(
     state: LiquidContextMenuState? = null,
     icons: LiquidMenuIcons,
     checkmarkPlacement: CheckmarkPlacement = CheckmarkPlacement.Icon,
+    previewSize: DpSize? = null,
     preview: @Composable () -> Unit,
 ) {
     val glass = LocalLiquidGlassStyle.current
@@ -204,14 +211,32 @@ fun BoxScope.LiquidContextMenu(
                     dismiss { onDismissRequest(); true }
                 }
         )
-        val left = anchorBounds.left - origin.x
-        val top = anchorBounds.top - origin.y
         with(density) {
+            val margin = 16.dp.toPx()
+            val previewWidth = previewSize?.width?.toPx() ?: anchorBounds.width
+            val previewHeight = previewSize?.height?.toPx() ?: anchorBounds.height
+            val left = if (previewSize == null) anchorBounds.left - origin.x
+            else (anchorBounds.center.x - origin.x - previewWidth / 2)
+                .coerceIn(margin, (container.width - previewWidth - margin).coerceAtLeast(margin))
+            val top = if (previewSize == null) anchorBounds.top - origin.y
+            else (anchorBounds.center.y - origin.y - previewHeight / 2)
+                .coerceIn(margin, (container.height - previewHeight - margin).coerceAtLeast(margin))
+            // Menu below the preview, else above it. When neither fits, the preview moves up and shrinks
+            // so the menu fits under it, as iOS does on short screens.
+            fun place(): Triple<Float, Float, Float> { // preview layout top, menu top, preview scale
+                val gap = 12.dp.toPx()
+                val bottom = container.height - margin
+                if (top + previewHeight + gap + menuHeight <= bottom) return Triple(top, top + previewHeight + gap, 1f)
+                if (top - gap - menuHeight >= margin) return Triple(top, top - gap - menuHeight, 1f)
+                val fit = ((bottom - margin - menuHeight - gap) / previewHeight).coerceIn(0.5f, 1f)
+                val visualTop = (bottom - menuHeight - gap - previewHeight * fit).coerceAtLeast(margin)
+                return Triple(visualTop - previewHeight * (1f - fit) / 2f, visualTop + previewHeight * fit + gap, fit)
+            }
             Box(
                 Modifier
                     .align(Alignment.TopStart)
-                    .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
-                    .size(anchorBounds.width.toDp(), anchorBounds.height.toDp())
+                    .offset { IntOffset(left.roundToInt(), place().first.roundToInt()) }
+                    .size(previewWidth.toDp(), previewHeight.toDp())
                     .drawWithContent {
                         if (placed) {
                             drawContent()
@@ -219,7 +244,7 @@ fun BoxScope.LiquidContextMenu(
                         }
                     }
                     .graphicsLayer {
-                        val s = lift.value
+                        val s = lift.value * place().third
                         scaleX = s
                         scaleY = s
                         shadowElevation = 24.dp.toPx() * p.coerceIn(0f, 1f)
@@ -233,10 +258,8 @@ fun BoxScope.LiquidContextMenu(
                 Modifier
                     .align(Alignment.TopStart)
                     .offset {
-                        val margin = 16.dp.toPx()
                         val x = left.coerceIn(margin, (container.width - 250.dp.toPx() - margin).coerceAtLeast(margin))
-                        val below = top + anchorBounds.height + 12.dp.toPx()
-                        val y = if (below + menuHeight > container.height - margin) top - 12.dp.toPx() - menuHeight else below
+                        val y = place().second
                         IntOffset(x.roundToInt(), y.coerceIn(margin, (container.height - menuHeight - margin).coerceAtLeast(margin)).roundToInt())
                     }
                     .onGloballyPositioned { menuHeight = it.size.height }

@@ -28,6 +28,7 @@ import com.kyant.shapes.RoundedRectangle
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 
@@ -191,6 +192,7 @@ fun MenuContent() {
                 state = rowStates[i]
             ) { row(i) }
         }
-        LiquidContextMenu(context, { context = false }, overlayBackdrop, contextState.bounds, entries, contextState, card)
+        // The preview keeps its own size (iOS preferredContentSize) instead of the long-pressed card's.
+        LiquidContextMenu(context, { context = false }, overlayBackdrop, contextState.bounds, entries, contextState, previewSize = DpSize(320.dp, 180.dp), preview = card)
     }
 }
