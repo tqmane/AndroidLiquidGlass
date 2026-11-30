@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -194,6 +195,8 @@ fun BoxScope.LiquidSheet(
             Box(
                 Modifier
                     .fillMaxSize()
+                    // Own layer, so the per-frame dim redraw doesn't re-record the page drawn underneath.
+                    .graphicsLayer()
                     .drawBehind {
                         val top = offsetY.value
                         val presence = ((maxH - top) / (maxH - lowestTop)).coerceIn(0f, 1f)
@@ -299,18 +302,22 @@ fun BoxScope.LiquidSheet(
                     )
                     .nestedScroll(nestedScroll)
             ) {
-                if (showGrabber) {
-                    Box(
-                        Modifier
-                            .padding(top = 5.dp)
-                            .align(Alignment.CenterHorizontally)
-                            .size(36.dp, 5.dp)
-                            .clip(Capsule())
-                            .background(if (isLightTheme) Color(0xFF3C3C43).copy(alpha = 0.3f) else Color(0xFFEBEBF5).copy(alpha = 0.36f))
-                    )
+                // The glass behind is re-filtered every frame while the sheet moves; the content keeps its own offscreen
+                // layer, so its rows, clips and icons are rasterized once and only composited as the sheet slides.
+                Column(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+                    if (showGrabber) {
+                        Box(
+                            Modifier
+                                .padding(top = 5.dp)
+                                .align(Alignment.CenterHorizontally)
+                                .size(36.dp, 5.dp)
+                                .clip(Capsule())
+                                .background(if (isLightTheme) Color(0xFF3C3C43).copy(alpha = 0.3f) else Color(0xFFEBEBF5).copy(alpha = 0.36f))
+                        )
+                    }
+                    val sheetScope = remember(this, sheetBackdrop, formSheet, expansionState) { LiquidSheetScope(this, sheetBackdrop, expansionState, materialState, formSheet) }
+                    sheetScope.content()
                 }
-                val sheetScope = remember(this, sheetBackdrop, formSheet, expansionState) { LiquidSheetScope(this, sheetBackdrop, expansionState, materialState, formSheet) }
-                sheetScope.content()
             }
         }
     }
