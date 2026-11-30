@@ -282,7 +282,7 @@ private class DrawBackdropNode(
         }
     }
 
-    private val drawBackdropLayer: DrawScope.() -> Unit = {
+    private val recordBackdropLayer: DrawScope.() -> Unit = {
         val layer = graphicsLayer
         if (layer != null) {
             val padding = padding
@@ -299,8 +299,12 @@ private class DrawBackdropNode(
             layer.topLeft =
                 if (padding != 0f) IntOffset(-padding.toInt(), -padding.toInt())
                 else IntOffset.Zero
-            drawLayer(layer)
         }
+    }
+
+    // The exported backdrop draws the layer recorded for the screen instead of recording and filtering it a second time.
+    private val drawBackdropLayer: DrawScope.() -> Unit = {
+        graphicsLayer?.let { drawLayer(it) }
     }
 
     override fun MeasureScope.measure(
@@ -319,6 +323,7 @@ private class DrawBackdropNode(
         }
 
         onDrawBehind?.invoke(this)
+        recordBackdropLayer()
         drawBackdropLayer()
         onDrawSurface?.invoke(this)
         drawContent()

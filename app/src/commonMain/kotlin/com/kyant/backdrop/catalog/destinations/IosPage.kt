@@ -25,7 +25,10 @@ import com.kyant.backdrop.catalog.components.*
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
 
-/** A plain iOS-style page (system background + large title) whose background is recorded into a backdrop. */
+/**
+ * A plain iOS-style page (system background + large title). Content gets a backdrop of the background alone; overlays
+ * (sheets, menus, alerts) get one of the whole page, so their glass shows the rows beneath like iOS 26.
+ */
 @Composable
 fun IosPage(
     title: String,
@@ -41,31 +44,34 @@ fun IosPage(
         else -> Color.White
     }
     val backdrop = rememberLayerBackdrop()
+    val pageBackdrop = rememberLayerBackdrop()
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.matchParentSize().layerBackdrop(backdrop).background(background))
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .systemBarsPadding()
-                .padding(horizontal = 16.dp)
-        ) {
-            if (inlineTitle) {
-                BasicText(
-                    title,
-                    Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 28.dp),
-                    style = TextStyle(GlassColors.label(), 17.sp, FontWeight.SemiBold, textAlign = TextAlign.Center)
-                )
-            } else {
-                BasicText(
-                    title,
-                    Modifier.padding(top = 24.dp, bottom = 16.dp),
-                    style = TextStyle(GlassColors.label(), 34.sp, FontWeight.Bold)
-                )
+        Box(Modifier.matchParentSize().layerBackdrop(pageBackdrop)) {
+            Box(Modifier.matchParentSize().layerBackdrop(backdrop).background(background))
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .systemBarsPadding()
+                    .padding(horizontal = 16.dp)
+            ) {
+                if (inlineTitle) {
+                    BasicText(
+                        title,
+                        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 28.dp),
+                        style = TextStyle(GlassColors.label(), 17.sp, FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    )
+                } else {
+                    BasicText(
+                        title,
+                        Modifier.padding(top = 24.dp, bottom = 16.dp),
+                        style = TextStyle(GlassColors.label(), 34.sp, FontWeight.Bold)
+                    )
+                }
+                content(backdrop)
             }
-            content(backdrop)
         }
-        overlay(backdrop)
+        overlay(pageBackdrop)
     }
 }
 

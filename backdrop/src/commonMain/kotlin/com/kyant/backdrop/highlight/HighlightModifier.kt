@@ -1,6 +1,7 @@
 package com.kyant.backdrop.highlight
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PaintingStyle
@@ -84,6 +85,11 @@ internal class HighlightNode(
 
     private var prevStyle: HighlightStyle? = null
 
+    private var recordedOutline: Outline? = null
+    private var recordedSize: IntSize = IntSize.Zero
+    private var recordedHighlight: Highlight? = null
+    private var recordedDensity = 0f
+
     override fun ContentDrawScope.draw() {
         val highlight = highlight()
         if (highlight == null || highlight.width.value <= 0f) {
@@ -112,17 +118,23 @@ internal class HighlightNode(
                     null
                 }
 
-            configurePaint(highlight)
-
             highlightLayer.alpha = highlight.alpha
             highlightLayer.blendMode = highlight.style.blendMode
-            highlightLayer.record(safeSize) {
-                translate(1f, 1f) {
-                    val canvas = drawContext.canvas
-                    canvas.save()
-                    canvas.clipOutline(outline, clipPath)
-                    canvas.drawOutline(outline, paint)
-                    canvas.restore()
+            // The blurred rim is rasterized on every record, so an unchanged highlight keeps its recorded layer.
+            if (outline !== recordedOutline || safeSize != recordedSize || highlight != recordedHighlight || density.density != recordedDensity) {
+                recordedOutline = outline
+                recordedSize = safeSize
+                recordedHighlight = highlight
+                recordedDensity = density.density
+                configurePaint(highlight)
+                highlightLayer.record(safeSize) {
+                    translate(1f, 1f) {
+                        val canvas = drawContext.canvas
+                        canvas.save()
+                        canvas.clipOutline(outline, clipPath)
+                        canvas.drawOutline(outline, paint)
+                        canvas.restore()
+                    }
                 }
             }
 
@@ -134,7 +146,10 @@ internal class HighlightNode(
 
     override fun onAttach() {
         val graphicsContext = requireGraphicsContext()
-        highlightLayer = graphicsContext.createGraphicsLayer()
+        highlightLayer =
+            graphicsContext.createGraphicsLayer().apply {
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
     }
 
     override fun onDetach() {
@@ -144,6 +159,8 @@ internal class HighlightNode(
             highlightLayer = null
         }
         clipPath = null
+        recordedOutline = null
+        recordedHighlight = null
         runtimeShaderCache.clear()
         prevStyle = null
     }
