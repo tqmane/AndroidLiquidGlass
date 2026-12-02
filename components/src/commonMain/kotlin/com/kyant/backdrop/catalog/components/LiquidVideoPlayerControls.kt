@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -276,6 +277,19 @@ fun BoxScope.LiquidVideoPlayerControls(
             }
         }
 
+        val barPadding = if (full) 16.dp else 12.dp
+        val barSpacing = if (full) 12.dp else 8.dp
+        val timeStyle = TextStyle(Color.White.copy(alpha = 0.75f), if (full) 13.sp else 12.sp, FontWeight.Medium)
+        val elapsed = formatTime(state.position)
+        val remaining = "\u2212" + formatTime(state.duration - state.position)
+        val textMeasurer = rememberTextMeasurer()
+        val timesWidth = with(density) {
+            (textMeasurer.measure(elapsed, timeStyle).size.width + textMeasurer.measure(remaining, timeStyle).size.width).toDp()
+        }
+        val iconSlots = if (center == CenterControls.None) 2 else 1
+        // The scrubber gets what is left after the icons; on narrow players (or large text) the times go first, as in AVKit.
+        val scrubberRoom = maxWidth - (edge + barPadding) * 2 - (BarIconSlot + barSpacing) * iconSlots
+        val showTimes = scrubberRoom - timesWidth - barSpacing * 2 >= MinScrubberWidth
         Row(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -283,9 +297,9 @@ fun BoxScope.LiquidVideoPlayerControls(
                 .padding(edge)
                 .height(barHeight)
                 .liquidGlass(backdrop, { Capsule() }, tint = controlTint)
-                .padding(horizontal = if (full) 16.dp else 12.dp),
+                .padding(horizontal = barPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (full) 12.dp else 8.dp)
+            horizontalArrangement = Arrangement.spacedBy(barSpacing)
         ) {
             if (center == CenterControls.None) {
                 Box(
@@ -296,10 +310,9 @@ fun BoxScope.LiquidVideoPlayerControls(
                         .padding(horizontal = 2.dp)
                 ) { GlassIcon(if (state.playing) icons.pause else icons.play, Color.White, Modifier.width(18.dp).height(18.dp)) }
             }
-            val timeStyle = TextStyle(Color.White.copy(alpha = 0.75f), if (full) 13.sp else 12.sp, FontWeight.Medium)
-            BasicText(formatTime(state.position), style = timeStyle)
+            if (showTimes) BasicText(elapsed, style = timeStyle, maxLines = 1)
             LiquidScrubber(state, Modifier.weight(1f), thickness = if (full) 8.dp else 6.dp, onInteraction = touch)
-            BasicText("\u2212" + formatTime(state.duration - state.position), style = timeStyle)
+            if (showTimes) BasicText(remaining, style = timeStyle, maxLines = 1)
             Box(
                 Modifier
                     .graphicsLayer { this.alpha = chromeAlpha }
@@ -335,6 +348,8 @@ private enum class CenterControls { Regular, Compact, None }
 private val CompactPlaySize = 56.dp
 private val CompactSkipSize = 44.dp
 private val CenterGap = 8.dp
+private val BarIconSlot = 22.dp
+private val MinScrubberWidth = 48.dp
 
 object LiquidVideoPlayerDefaults {
     /** The dark tint AVKit lays over its control capsules so they read on bright video. */
