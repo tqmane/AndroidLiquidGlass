@@ -29,6 +29,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -158,7 +159,9 @@ fun LiquidVideoPlayer(
  * iOS 26 AVKit-style player chrome over video content, laid out like AVPlayerViewController:
  * - top leading: close (fullscreen with [onClose]) and a tinted capsule with full screen, Picture in Picture and AirPlay;
  * - top trailing: [volume], which shows and hides with the rest of the chrome ([onControlsVisibleChange] reports it);
- * - center: skip back / play-pause / skip forward as regular glass buttons;
+ * - center: skip back / play-pause / skip forward as regular glass buttons. On a short player, as AVKit's small inline
+ *   player, the row shrinks when it can't keep 8dp from both bars, and when even the small row can't keep 8dp from both bars
+ *   it is left out: play/pause moves to the start of the scrubber capsule and skip back/forward are dropped;
  * - bottom: a tinted scrubber capsule with elapsed / remaining time and a "..." Playback Speed menu.
  * While scrubbing only the scrubber stays; a tap on the video toggles the chrome, which auto-hides after 3 s while playing.
  * [controlTint] is the Tinted Liquid Glass color of the capsules. Set [showsPictureInPicture] to false where the player
@@ -210,13 +213,26 @@ fun BoxScope.LiquidVideoPlayerControls(
 
     val edge = if (full) 16.dp else 8.dp
     val barHeight = if (full) 44.dp else 40.dp
-    Box(
+    val togglePlay = {
+        touch()
+        if (!state.playing && state.position >= state.duration) state.seek(0f)
+        state.playing = !state.playing
+    }
+    BoxWithConstraints(
         modifier
             .matchParentSize()
             .then(if (full) Modifier.cutoutAwarePadding() else Modifier)
             .graphicsLayer { this.alpha = alpha }
             .onSizeChanged { chromeHeight = with(density) { it.height.toDp() } }
     ) {
+        val playSize = if (full) 92.dp else 76.dp
+        // Room between the top and bottom bars for the center row.
+        val centerRoom = maxHeight - (edge + barHeight) * 2
+        val center = when {
+            centerRoom >= playSize + CenterGap * 2 -> CenterControls.Regular
+            centerRoom >= CompactPlaySize + CenterGap * 2 -> CenterControls.Compact
+            else -> CenterControls.None
+        }
         Box(Modifier.matchParentSize().graphicsLayer { this.alpha = chromeAlpha }) {
             // One row, so an expanded volume slider is capped to the room left of the leading controls on narrow players.
             Row(
@@ -236,27 +252,27 @@ fun BoxScope.LiquidVideoPlayerControls(
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { volume(touch) }
                 }
             }
-            Row(
-                Modifier.align(Alignment.Center),
-                horizontalArrangement = Arrangement.spacedBy(if (full) 64.dp else 28.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val small = if (full) 64.dp else 56.dp
-                SkipButton(icons.skipBack, "Skip back ${skipInterval.toInt()} seconds", skipInterval, small, backdrop) { touch(); state.skip(-skipInterval) }
-                LiquidIconButton(
-                    if (state.playing) icons.pause else icons.play,
-                    if (state.playing) "Pause" else "Play",
-                    {
-                        touch()
-                        if (!state.playing && state.position >= state.duration) state.seek(0f)
-                        state.playing = !state.playing
-                    },
-                    backdrop,
-                    size = if (full) 92.dp else 76.dp,
-                    iconSize = if (full) 54.dp else 44.dp,
-                    iconColor = Color.White,
-                )
-                SkipButton(icons.skipForward, "Skip forward ${skipInterval.toInt()} seconds", skipInterval, small, backdrop) { touch(); state.skip(skipInterval) }
+            if (center != CenterControls.None) {
+                val compact = center == CenterControls.Compact
+                Row(
+                    Modifier.align(Alignment.Center),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 20.dp else if (full) 64.dp else 28.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val small = if (compact) CompactSkipSize else if (full) 64.dp else 56.dp
+                    val play = if (compact) CompactPlaySize else playSize
+                    SkipButton(icons.skipBack, "Skip back ${skipInterval.toInt()} seconds", skipInterval, small, backdrop) { touch(); state.skip(-skipInterval) }
+                    LiquidIconButton(
+                        if (state.playing) icons.pause else icons.play,
+                        if (state.playing) "Pause" else "Play",
+                        togglePlay,
+                        backdrop,
+                        size = play,
+                        iconSize = play * if (full && !compact) 54f / 92f else 44f / 76f,
+                        iconColor = Color.White,
+                    )
+                    SkipButton(icons.skipForward, "Skip forward ${skipInterval.toInt()} seconds", skipInterval, small, backdrop) { touch(); state.skip(skipInterval) }
+                }
             }
         }
 
@@ -271,6 +287,15 @@ fun BoxScope.LiquidVideoPlayerControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (full) 12.dp else 8.dp)
         ) {
+            if (center == CenterControls.None) {
+                Box(
+                    Modifier
+                        .graphicsLayer { this.alpha = chromeAlpha }
+                        .semantics { contentDescription = if (state.playing) "Pause" else "Play" }
+                        .clickable(role = Role.Button, onClick = togglePlay)
+                        .padding(horizontal = 2.dp)
+                ) { GlassIcon(if (state.playing) icons.pause else icons.play, Color.White, Modifier.width(18.dp).height(18.dp)) }
+            }
             val timeStyle = TextStyle(Color.White.copy(alpha = 0.75f), if (full) 13.sp else 12.sp, FontWeight.Medium)
             BasicText(formatTime(state.position), style = timeStyle)
             LiquidScrubber(state, Modifier.weight(1f), thickness = if (full) 8.dp else 6.dp, onInteraction = touch)
@@ -304,6 +329,12 @@ fun BoxScope.LiquidVideoPlayerControls(
         )
     }
 }
+
+private enum class CenterControls { Regular, Compact, None }
+
+private val CompactPlaySize = 56.dp
+private val CompactSkipSize = 44.dp
+private val CenterGap = 8.dp
 
 object LiquidVideoPlayerDefaults {
     /** The dark tint AVKit lays over its control capsules so they read on bright video. */
