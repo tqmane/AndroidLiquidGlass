@@ -54,6 +54,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -270,7 +271,15 @@ internal fun BoxScope.LiquidGlassPopupFrame(
                         .clickable(interactionSource = null, indication = null) {}
                     else Modifier
                 )
-        ) { content(panelBackdrop) }
+        ) {
+            if (glass) {
+                CompositionLocalProvider(LocalGlassBackdrop provides panelBackdrop) {
+                    content(panelBackdrop)
+                }
+            } else {
+                content(panelBackdrop)
+            }
+        }
         overlay?.invoke(this) { progress.value }
     }
 }

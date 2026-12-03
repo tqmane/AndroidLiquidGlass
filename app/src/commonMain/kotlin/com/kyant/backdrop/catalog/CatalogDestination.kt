@@ -22,6 +22,7 @@ enum class CatalogDestination {
     VideoPlayer,
     TabsSidebar,
     CustomGlass,
+    UIKit,
 
     LockScreen,
     DynamicIsland,

@@ -2,6 +2,7 @@ package com.kyant.backdrop.catalog.components
 
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.kyant.backdrop.backdrops.emptyBackdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
@@ -22,6 +23,13 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.Shadow
+
+/**
+ * Ambient [Backdrop] sampled by UIKit-style controls and no-backdrop `liquidGlass` overloads.
+ * Provided automatically by `UIGlassScene`, `UIGlassHost`, `UINavigationScaffold`, [LiquidSheet],
+ * and [LiquidMenu] / [LiquidGlassPopup] so nested glass controls always sample the immediate surface behind them.
+ */
+val LocalGlassBackdrop = staticCompositionLocalOf<Backdrop> { emptyBackdrop() }
 
 /** iOS 26 system colors used by the glass components. */
 /** Forces the dark (true) or light (false) glass appearance for a subtree, e.g. video player chrome, which is always dark on iOS. Null follows the system theme. */
@@ -145,6 +153,35 @@ object GlassColors {
 }
 
 /**
+ * Convenience overload of [liquidGlass] that samples [LocalGlassBackdrop].
+ */
+@Composable
+fun Modifier.liquidGlass(
+    shape: () -> Shape,
+    tint: Color = Color.Unspecified,
+    surfaceColor: Color = Color.Unspecified,
+    blurRadius: Dp = 2.dp,
+    refractionHeight: Dp = 12.dp,
+    refractionAmount: Dp = 24.dp,
+    shadow: Boolean = true,
+    layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
+    shadowStyle: Shadow = glassShadow(),
+    highlightStyle: Highlight? = glassHighlight(),
+): Modifier = liquidGlass(
+    backdrop = LocalGlassBackdrop.current,
+    shape = shape,
+    tint = tint,
+    surfaceColor = surfaceColor,
+    blurRadius = blurRadius,
+    refractionHeight = refractionHeight,
+    refractionAmount = refractionAmount,
+    shadow = shadow,
+    layerBlock = layerBlock,
+    shadowStyle = shadowStyle,
+    highlightStyle = highlightStyle,
+)
+
+/**
  * The "regular" Liquid Glass material: a blurred, refracted backdrop with a specular rim
  * and a soft drop shadow ([shadowStyle], see [glassShadow]), optionally tinted.
  */
@@ -215,6 +252,29 @@ internal fun DrawScope.drawGlassFill(surfaceColor: Color, tint: Color, isLightTh
     if (!isLightTheme && !surfaceColor.isSpecified && !tint.isSpecified) drawDarkGlass(opacity)
     else drawRect(glassSurfaceFill(surfaceColor, tint, isLightTheme, opacity))
 }
+
+/**
+ * Convenience overload of [liquidGlassPanel] that samples [LocalGlassBackdrop].
+ */
+@Composable
+fun Modifier.liquidGlassPanel(
+    shape: () -> Shape,
+    containerColor: Color = Color.Unspecified,
+    blurRadius: Dp = 12.dp,
+    refractionHeight: Dp = 16.dp,
+    refractionAmount: Dp = 32.dp,
+    exportedBackdrop: LayerBackdrop? = null,
+    highlightStyle: Highlight? = glassPanelHighlight(),
+): Modifier = liquidGlassPanel(
+    backdrop = LocalGlassBackdrop.current,
+    shape = shape,
+    containerColor = containerColor,
+    blurRadius = blurRadius,
+    refractionHeight = refractionHeight,
+    refractionAmount = refractionAmount,
+    exportedBackdrop = exportedBackdrop,
+    highlightStyle = highlightStyle,
+)
 
 /**
  * The thicker panel material used by sheets, alerts, menus and popovers: more blur, lighter

@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.snapshotFlow
@@ -316,7 +317,9 @@ fun BoxScope.LiquidSheet(
                         )
                     }
                     val sheetScope = remember(this, sheetBackdrop, formSheet, expansionState) { LiquidSheetScope(this, sheetBackdrop, expansionState, materialState, formSheet) }
-                    sheetScope.content()
+                    CompositionLocalProvider(LocalGlassBackdrop provides sheetBackdrop) {
+                        sheetScope.content()
+                    }
                 }
             }
         }
