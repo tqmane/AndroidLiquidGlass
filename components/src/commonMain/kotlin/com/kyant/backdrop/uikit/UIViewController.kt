@@ -92,11 +92,18 @@ internal sealed interface UIPresentedModal {
  * Imperative presentation controller modeled after Apple UIKit's `UIViewController`.
  *
  * Inside any [UIGlassScene], [UIGlassHost], or [UINavigationScaffold], retrieve `LocalUIViewController.current`
- * (or use the implicit receiver) and call `present(alertController)`, `presentSheet { ... }`, or `dismiss()`
+ * (or the scope's `viewController`; capture it in a local before nesting `Column`/`Row`, whose layout scopes hide the implicit receiver) and call `present(alertController)`, `presentSheet { ... }`, or `dismiss()`
  * directly from button handlers without managing manual `Boolean` states or root `BoxScope` overlays.
  */
 @Stable
-class UIViewController {
+class UIViewController private constructor(private val isDetached: Boolean) {
+    constructor() : this(isDetached = false)
+
+    internal companion object {
+        /** Default of [LocalUIViewController] when no `UIGlassScene` / `UIGlassHost` / `UINavigationScaffold` / `UITabBarController` is mounted. */
+        val Detached = UIViewController(isDetached = true)
+    }
+
     private var nextId by mutableIntStateOf(1)
     internal var activeModal by mutableStateOf<UIPresentedModal?>(null)
         private set
@@ -177,6 +184,9 @@ class UIViewController {
     }
 
     private fun enqueueOrShow(modal: UIPresentedModal) {
+        check(!isDetached) {
+            "No UIViewController host: present from inside UIGlassScene, UIGlassHost, UINavigationScaffold, or UITabBarController."
+        }
         if (activeModal == null) {
             activeModal = modal
             modalVisible = true
@@ -206,7 +216,7 @@ class UIViewController {
 @Composable
 fun rememberUIViewController(): UIViewController = remember { UIViewController() }
 
-val LocalUIViewController = compositionLocalOf { UIViewController() }
+val LocalUIViewController = compositionLocalOf { UIViewController.Detached }
 
 /**
  * Receiver scope inside [UIGlassScene] and [UIGlassHost], giving direct access to [viewController], [backdrop], and [BoxScope].
@@ -269,21 +279,25 @@ fun UIGlassScene(
 }
 
 /**
- * Root UIKit-style Liquid Glass host where [pageContent] itself (such as a scrolling list, grid, or feed)
- * is recorded into [LocalGlassBackdrop] so floating bars (`UINavigationBar`, `UIToolbar`, `UITabBar`) and
+ * Root UIKit-style Liquid Glass host where [background] and [pageContent] (such as a scrolling list, grid, or feed)
+ * are recorded so floating bars (`UINavigationBar`, `UIToolbar`, `UITabBar`) and
  * modal presentations (`UIAlertController`, sheets, menus) refract the live scrolling page underneath.
  *
- * Put scrolling lists/content in [pageContent] and floating glass chrome/controls in [overlay].
+ * Glass controls inside [pageContent] get [background] as their [LocalGlassBackdrop]: a control cannot sample
+ * the page layer it is drawn into. Put wallpapers/images there, scrolling content in [pageContent], and floating
+ * glass chrome/controls in [overlay].
  */
 @Composable
 fun UIGlassHost(
     modifier: Modifier = Modifier,
     viewController: UIViewController = rememberUIViewController(),
     glassStyle: LiquidGlassStyle = LocalLiquidGlassStyle.current,
+    background: @Composable BoxScope.() -> Unit = {},
     pageContent: @Composable BoxScope.() -> Unit,
     overlay: @Composable UIViewControllerScope.() -> Unit = {},
 ) {
     val pageBackdrop = rememberLayerBackdrop()
+    val backgroundBackdrop = rememberLayerBackdrop()
     CompositionLocalProvider(
         LocalLiquidGlassStyle provides glassStyle,
         LocalGlassBackdrop provides pageBackdrop,
@@ -294,8 +308,17 @@ fun UIGlassHost(
                 Modifier
                     .matchParentSize()
                     .layerBackdrop(pageBackdrop),
-                content = pageContent,
-            )
+            ) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .layerBackdrop(backgroundBackdrop),
+                    content = background,
+                )
+                CompositionLocalProvider(LocalGlassBackdrop provides backgroundBackdrop) {
+                    pageContent()
+                }
+            }
             val scope = remember(this, viewController, pageBackdrop) {
                 UIViewControllerScope(this, viewController, pageBackdrop)
             }

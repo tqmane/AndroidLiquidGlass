@@ -119,9 +119,7 @@ fun UIKitCatalogContent() {
             UIBarButtonItem.flexibleSpace(),
             UIBarButtonItem.system(UIBarButtonItem.SystemItem.Compose) { statusBanner = "Toolbar: Compose" },
         ),
-    ) { contentPadding ->
-        val vc = viewController
-        Box(Modifier.fillMaxSize()) {
+        background = {
             Image(
                 painter = painterResource(Res.drawable.wallpaper_light),
                 contentDescription = null,
@@ -131,7 +129,10 @@ fun UIKitCatalogContent() {
             if (isGlassDark()) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
             }
-
+        },
+    ) { contentPadding ->
+        val vc = viewController
+        Box(Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()

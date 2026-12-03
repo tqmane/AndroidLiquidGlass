@@ -64,7 +64,10 @@ fun LibraryScreen() {
             UIBarButtonItem.flexibleSpace(),
             UIBarButtonItem.system(UIBarButtonItem.SystemItem.Compose),
         ),
+        // Glass controls in the page refract this layer.
+        background = { Image(painterResource(Res.drawable.wallpaper_light), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) },
     ) { contentPadding ->
+        val controller = viewController // nested layout scopes hide the scope's implicit receiver
         Column(Modifier.padding(contentPadding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             UISegmentedControl(
                 items = listOf("All", "Albums", "Favorites"),
@@ -76,7 +79,7 @@ fun LibraryScreen() {
             UIButton(
                 configuration = UIButtonConfiguration.prominentGlass(title = "New Folder", image = GlassIcons.Plus),
                 onClick = {
-                    present(
+                    controller.present(
                         uiAlertController("New Folder", "Enter a name for this folder.") {
                             addTextField { placeholder = "Folder name" }
                             addAction("Cancel", UIAlertAction.Style.Cancel)

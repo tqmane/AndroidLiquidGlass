@@ -8,6 +8,7 @@ import com.kyant.backdrop.catalog.components.GlassIcons
 import com.kyant.backdrop.catalog.components.MenuEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -102,6 +103,15 @@ class UIKitApiTest {
         assertTrue(vc.isPresenting)
         vc.dismiss()
         assertFalse(vc.isPresenting)
+    }
+
+    @Test
+    fun presentingWithoutHostFailsFast() {
+        val alert = uiAlertController("Hello") {
+            addAction("OK", UIAlertAction.Style.Preferred)
+        }
+        assertFailsWith<IllegalStateException> { UIViewController.Detached.present(alert) }
+        assertFalse(UIViewController.Detached.isPresenting)
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.kyant.backdrop.uikit
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -466,7 +467,7 @@ fun UIToolbar(
 
 /**
  * Complete UIKit `UINavigationController`-style screen scaffold:
- * - Records [content] automatically into [LocalGlassBackdrop] so the floating [UINavigationBar],
+ * - Glass controls in [content] refract [background]; [background] and [content] are recorded so the floating [UINavigationBar],
  *   optional [toolbarItems] (`UIToolbar`), and [UIViewController] modals refract the live page underneath.
  * - Supplies safe content `PaddingValues` so scroll views clear the floating bars cleanly while still scrolling underneath them!
  */
@@ -482,6 +483,7 @@ fun UINavigationScaffold(
     toolbarItems: List<UIBarButtonItem> = emptyList(),
     viewController: UIViewController = rememberUIViewController(),
     glassStyle: LiquidGlassStyle = LocalLiquidGlassStyle.current,
+    background: @Composable BoxScope.() -> Unit = {},
     content: @Composable UIViewControllerScope.(contentPadding: PaddingValues) -> Unit,
 ) {
     val sysBars = WindowInsets.systemBars.asPaddingValues()
@@ -496,6 +498,7 @@ fun UINavigationScaffold(
         modifier = modifier,
         viewController = viewController,
         glassStyle = glassStyle,
+        background = background,
         pageContent = {
             val activeBackdrop = LocalGlassBackdrop.current
             val scope = remember(this, viewController, activeBackdrop) {
