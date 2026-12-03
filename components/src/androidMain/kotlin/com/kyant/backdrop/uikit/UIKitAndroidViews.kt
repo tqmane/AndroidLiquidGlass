@@ -55,8 +55,8 @@ class UIVisualEffectAndroidView @JvmOverloads constructor(
  * }
  * ```
  *
- * A [menu] is presented through [viewController]; set it to a [UIGlassSceneAndroidView.viewController]
- * so the menu shows in that scene.
+ * A [menu] needs a modal host in the same composition: put a Compose `UIButton(menu = ...)` inside
+ * [UIGlassSceneAndroidView] instead. On this standalone view the menu is not presented.
  */
 class UIButtonAndroidView @JvmOverloads constructor(
     context: Context,
@@ -69,7 +69,7 @@ class UIButtonAndroidView @JvmOverloads constructor(
     var showsMenuAsPrimaryAction: Boolean by mutableStateOf(false)
     var backdrop: Backdrop by mutableStateOf(emptyBackdrop())
     var buttonEnabled: Boolean by mutableStateOf(true)
-    var viewController: UIViewController by mutableStateOf(UIViewController())
+    private val viewController = UIViewController()
     private var clickAction: () -> Unit = {}
 
     override fun setEnabled(enabled: Boolean) {
