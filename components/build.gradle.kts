@@ -35,6 +35,12 @@ kotlin {
     iosSimulatorArm64("iosSimulatorArm64")
 
     sourceSets {
+        val commonTest = getByName("commonTest") {
+            dependencies {
+                implementation(kotlin("test"))
+            }
+        }
+
         val commonMain = getByName("commonMain") {
             dependencies {
                 implementation(libs.compose.foundation)

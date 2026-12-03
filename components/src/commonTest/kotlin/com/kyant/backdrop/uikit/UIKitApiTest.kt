@@ -1,0 +1,116 @@
+package com.kyant.backdrop.uikit
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.catalog.components.AlertActionStyle
+import com.kyant.backdrop.catalog.components.CheckmarkPlacement
+import com.kyant.backdrop.catalog.components.GlassIcons
+import com.kyant.backdrop.catalog.components.MenuEntry
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class UIKitApiTest {
+
+    @Test
+    fun uiMenuFlattensInlineSectionsAndPreservesSubmenus() {
+        val menu = UIMenu.build("Options") {
+            section("Sort Order") {
+                action("Recent", image = GlassIcons.Clock, checked = true)
+                action("Favorites", image = GlassIcons.Heart)
+            }
+            submenu("Share As", image = GlassIcons.Share) {
+                action("Copy Link", image = GlassIcons.Copy)
+            }
+            section {
+                action("Delete", image = GlassIcons.Trash, destructive = true)
+            }
+        }
+
+        val entries = menu.toMenuEntries()
+        assertEquals(MenuEntry.Section("Sort Order"), entries.first())
+        assertTrue(entries.any { it is MenuEntry.Submenu && it.title == "Share As" })
+        val last = entries.last() as MenuEntry.Action
+        assertTrue(last.destructive)
+        assertEquals(CheckmarkPlacement.Gutter, menu.resolvedCheckmarkPlacement())
+    }
+
+    @Test
+    fun barButtonItemsCoalesceAdjacentPlainIconsAndSeparateProminentItems() {
+        val clusters = clusterBarButtonItems(
+            listOf(
+                UIBarButtonItem.icon(GlassIcons.Share, "Share"),
+                UIBarButtonItem.icon(GlassIcons.Bookmark, "Bookmark"),
+                UIBarButtonItem.flexibleSpace(),
+                UIBarButtonItem.system(UIBarButtonItem.SystemItem.Done),
+            )
+        )
+        assertEquals(3, clusters.size)
+        assertTrue(clusters[0] is BarCluster.IconGroup)
+        assertEquals(2, (clusters[0] as BarCluster.IconGroup).items.size)
+        assertEquals(BarCluster.Flex, clusters[1])
+        assertTrue(clusters[2] is BarCluster.SingleItem)
+    }
+
+    @Test
+    fun uiAlertControllerPromotesPreferredActionAndUpdatesTextFields() {
+        var submitted = ""
+        val controller = uiAlertController("Rename", "Enter a new title") {
+            val field = addTextField { placeholder = "Title" }
+            field.updateText("Summer Trip")
+            addAction("Cancel", UIAlertAction.Style.Cancel)
+            val save = addAction("Save") { submitted = field.text }
+            preferredAction = save
+        }
+
+        val actions = controller.resolvedActions()
+        assertEquals(2, actions.size)
+        assertEquals(AlertActionStyle.Cancel, actions[0].style)
+        assertEquals(AlertActionStyle.Preferred, actions[1].style)
+        actions[1].onClick()
+        assertEquals("Summer Trip", submitted)
+    }
+
+    @Test
+    fun uiButtonConfigurationsExposeExpectedMaterialProperties() {
+        val glass = UIButtonConfiguration.glass(title = "Edit")
+        assertTrue(glass.usesGlass)
+        assertFalse(glass.isProminent)
+        assertFalse(glass.isClearGlass)
+
+        val prominentClear = UIButtonConfiguration.prominentClearGlass(
+            title = "Play",
+            tintColor = Color(0xFFFF9F0A),
+        )
+        assertTrue(prominentClear.usesGlass)
+        assertTrue(prominentClear.isProminent)
+        assertTrue(prominentClear.isClearGlass)
+
+        val bordered = UIButtonConfiguration.bordered(title = "More")
+        assertFalse(bordered.usesGlass)
+    }
+
+    @Test
+    fun uiViewControllerTracksPresentationLifecycle() {
+        val vc = UIViewController()
+        assertFalse(vc.isPresenting)
+        val alert = uiAlertController("Hello") {
+            addAction("OK", UIAlertAction.Style.Preferred)
+        }
+        vc.present(alert)
+        assertTrue(vc.isPresenting)
+        vc.dismiss()
+        assertFalse(vc.isPresenting)
+    }
+
+    @Test
+    fun cornerConfigurationFactoriesConstructExpectedVariants() {
+        assertTrue(UICornerConfiguration.capsule() is UICornerConfiguration.CapsuleShape)
+        assertEquals(20.dp, (UICornerConfiguration.corners(20.dp) as UICornerConfiguration.UniformCorners).radius)
+        assertEquals(
+            14.dp,
+            (UICornerConfiguration.containerConcentric(minimum = 14.dp, inset = 8.dp) as UICornerConfiguration.ContainerConcentric).minimum,
+        )
+    }
+}

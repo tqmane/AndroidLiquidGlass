@@ -59,6 +59,22 @@ CompositionLocalProvider(LocalGlassAccent provides teal) {
 
 Without a provider, the accent is system blue and toggles use system green. Explicit component colors such as a tab bar's `selectedColor` still take precedence. Pass an `ImageVector` to the navigation and stepper icon parameters, or supply a `LiquidMenuIcons`, `LiquidSearchBarIcons`, `LiquidVideoPlayerIcons`, or `LiquidVolumeIcons` bundle and override only the icons you need. The catalog's **Custom accent & icons** screen shows these overrides.
 
+
+## 2.1 UIKit-style ergonomic layer (`com.kyant.backdrop.uikit`)
+
+To avoid threading `backdrop: Backdrop` through every control, boolean state variables for every modal, or `() -> T` state lambdas:
+
+| UIKit API | Equivalent / Role |
+| --- | --- |
+| `UIGlassScene` / `UIGlassHost` / `UINavigationScaffold` | Records the background or scrolling page into `LocalGlassBackdrop` automatically and mounts a `UIViewController` modal host. |
+| `UIVisualEffectView(effect, cornerConfiguration)` | Renders `UIGlassEffect` (`.regular()`, `.clear()`, `.prominent()`, `Style.Identity`), `UIGlassContainerEffect(spacing)`, or `UIBlurEffect`. Automatically exports child backdrops and concentric corner radii (`UICornerConfiguration.containerConcentric()`). |
+| `UIButton` + `UIButtonConfiguration` | `.glass()`, `.clearGlass()`, `.prominentGlass()`, `.prominentClearGlass()`, `.plain()`, `.gray()`, `.tinted()`, `.filled()`, `.bordered()`, `.borderedProminent()`, plus direct `menu = UIMenu(...)` attachment. |
+| `UIViewController` (`LocalUIViewController.current`) | Imperative `present(UIAlertController)`, `presentSheet { ... }`, `presentMenu(...)`, `presentPopover { ... }`, and `dismiss()`. Nested controls inside presented sheets/popovers automatically inherit the panel's own `LocalGlassBackdrop`. |
+| `UIMenu` / `UIAction` / `Modifier.uiContextMenuInteraction` | Declarative or DSL-built menus (`UIMenu.build { section { action(...) }; submenu(...) { ... } }`) and 1-line lifted-preview context menus. |
+| `UINavigationBar`, `UIToolbar`, `UIBarButtonItem`, `UITabBar`, `UITabBarController` | Automatically coalesces adjacent plain icon `UIBarButtonItem`s into shared `LiquidButtonGroup` capsules and bridges neighbor capsules via `LiquidGlassEffectContainer`. |
+| `UISwitch`, `UISlider`, `UISegmentedControl`, `UIStepper`, `UIPageControl`, `UISearchBar`, `UIProgressView`, `UIActivityIndicatorView` | Clean value-based (`Boolean`, `Float`, `Int`, `List<String>`) controls reading `LocalGlassBackdrop.current`. |
+| `UIGlassSceneAndroidView`, `UIVisualEffectAndroidView`, `UIButtonAndroidView` | `androidMain` `AbstractComposeView` wrappers for imperative Android `View` / XML hierarchies. |
+
 ## 3. Component catalog and how to use each one
 
 All overlays (`LiquidSheet`, `LiquidAlert`, `LiquidActionSheet`, `LiquidMenu`, `LiquidPopover`, `LiquidGlassPopup`, `LiquidContextMenu`) are `BoxScope` extensions. Call them as the **last children of a full-size `Box`** that covers the screen. They draw a scrim with `zIndex`, consume outside taps and register `BackHandler(visible)`, so system Back dismisses the overlay instead of leaving the page.

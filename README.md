@@ -33,6 +33,65 @@ dependencies {
 
 [![JitPack](https://jitpack.io/v/tqmane/AndroidLiquidGlass.svg)](https://jitpack.io/#tqmane/AndroidLiquidGlass)
 
+## Quick Start (UIKit-Style API)
+
+Use the `com.kyant.backdrop.uikit` layer to build iOS 26 Liquid Glass screens just like Apple's UIKit — with **zero manual `Backdrop` plumbing**, value-based controls, `UIButtonConfiguration`, `UIVisualEffectView(UIGlassEffect)`, and imperative `viewController.present(...)` modals:
+
+```kotlin
+import com.kyant.backdrop.uikit.*
+
+@Composable
+fun LibraryScreen() {
+    var filterIndex by remember { mutableIntStateOf(0) }
+    var notificationsOn by remember { mutableStateOf(true) }
+
+    val sortMenu = UIMenu.build("Sort By") {
+        section {
+            action("Date Added", checked = true) {}
+            action("Title") {}
+        }
+        action("Clear History", destructive = true) {}
+    }
+
+    UINavigationScaffold(
+        title = "Library",
+        trailingItems = listOf(
+            UIBarButtonItem.icon(GlassIcons.Heart, "Favorites"),
+            UIBarButtonItem.icon(GlassIcons.Ellipsis, "More", menu = sortMenu),
+        ),
+        toolbarItems = listOf(
+            UIBarButtonItem.system(UIBarButtonItem.SystemItem.Share),
+            UIBarButtonItem.flexibleSpace(),
+            UIBarButtonItem.system(UIBarButtonItem.SystemItem.Compose),
+        ),
+    ) { contentPadding ->
+        Column(Modifier.padding(contentPadding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            UISegmentedControl(
+                items = listOf("All", "Albums", "Favorites"),
+                selectedSegmentIndex = filterIndex,
+                onSegmentSelected = { filterIndex = it },
+            )
+            UISwitch(isOn = notificationsOn, onValueChange = { notificationsOn = it })
+
+            UIButton(
+                configuration = UIButtonConfiguration.prominentGlass(title = "New Folder", image = GlassIcons.Plus),
+                onClick = {
+                    present(
+                        uiAlertController("New Folder", "Enter a name for this folder.") {
+                            addTextField { placeholder = "Folder name" }
+                            addAction("Cancel", UIAlertAction.Style.Cancel)
+                            addAction("Create", UIAlertAction.Style.Preferred) {}
+                        }
+                    )
+                },
+            )
+        }
+    }
+}
+```
+
+Android XML / imperative `ViewGroup` apps can also mount `UIGlassSceneAndroidView`, `UIVisualEffectAndroidView`, and `UIButtonAndroidView` directly via `addView(...)`.
+
 ## Components
 
 See the [implementation guide](docs/IMPLEMENTATION_GUIDE.md) for the architecture, every iOS 26 component in the catalog (segmented control, sheets, alerts, menus, video player, ...), and common pitfalls.
