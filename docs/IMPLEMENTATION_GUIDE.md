@@ -2,6 +2,8 @@
 
 This guide is for developers and AI coding agents who add or use Liquid Glass components in this repository. It covers the architecture, the steps for each kind of component, and the mistakes that already broke the catalog once.
 
+Only using the library in an app? The shorter, task-based docs in [docs/ai](ai/README.md) are enough.
+
 - `:backdrop` is the published library (`io.github.kyant0:backdrop`). It only provides low-level primitives: backdrops, `drawBackdrop` and effects (blur, lens, vibrancy, highlight, shadow).
 - `:components` is the published component library (`components` artifact). The reusable iOS 26 style components live in `components/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/` (package `com.kyant.backdrop.catalog.components`), with the gesture/back helpers they need in `.../catalog/utils/`.
 - `:app` is the Compose Multiplatform catalog; each catalog page lives in `app/src/commonMain/kotlin/com/kyant/backdrop/catalog/destinations/`.

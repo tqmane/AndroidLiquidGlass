@@ -99,6 +99,8 @@ Android XML / imperative `ViewGroup` apps can also mount `UIGlassSceneAndroidVie
 
 ## Components
 
+Integrating the library with an AI coding agent (or by hand)? Start with the short task-based docs in [docs/ai](docs/ai/README.md): setup, UIKit components, iPhone/iPad layouts, backdrops and pitfalls.
+
 See the [implementation guide](docs/IMPLEMENTATION_GUIDE.md) for the architecture, every iOS 26 component in the catalog (segmented control, sheets, alerts, menus, video player, ...), and common pitfalls.
 
 The library does not include any high-level components; you will need to create your own.
