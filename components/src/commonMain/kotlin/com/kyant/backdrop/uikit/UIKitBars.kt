@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -556,7 +558,7 @@ fun UITabBar(
         accentColor = tintColor,
     ) {
         items.forEachIndexed { index, (icon, label) ->
-            LiquidBottomTab(onClick = { onTabSelected(index) }) {
+            LiquidBottomTab(onClick = { onTabSelected(index) }, modifier = Modifier.semantics { selected = index == selectedIndex }) {
                 GlassIcon(icon, GlassColors.label(), Modifier.size(24.dp))
                 BasicText(label, style = TextStyle(GlassColors.label(), 10.sp, FontWeight.Medium))
             }
