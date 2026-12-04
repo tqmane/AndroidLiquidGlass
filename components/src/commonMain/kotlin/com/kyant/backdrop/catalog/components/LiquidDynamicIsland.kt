@@ -95,7 +95,7 @@ object LiquidDynamicIslandDefaults {
 
 /**
  * iOS 26 Dynamic Island: a black pill around the sensors that morphs between [DynamicIslandPresentation]s with the
- * system's spring. Tap calls [onClick]; long-press expands; a horizontal swipe on a compact activity hides it
+ * system's spring. Tap calls [onClick] ([onMinimalClick] on the detached circle, when given); long-press expands; a horizontal swipe on a compact activity hides it
  * ([DynamicIslandPresentation.Idle]; iOS keeps the activity running); tapping outside an expanded island collapses it
  * (place it in a full-screen [BoxScope] for that).
  *
@@ -111,6 +111,7 @@ fun BoxScope.LiquidDynamicIsland(
     onPresentationChange: (DynamicIslandPresentation) -> Unit,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
+    onMinimalClick: (() -> Unit)? = null,
     contentDescription: String = "Dynamic Island",
     compactSideWidth: Dp? = null,
     expandedHeight: Dp = 160.dp,
@@ -130,6 +131,7 @@ fun BoxScope.LiquidDynamicIsland(
     val currentPresentation by rememberUpdatedState(presentation)
     val currentChange by rememberUpdatedState(onPresentationChange)
     val currentClick by rememberUpdatedState(onClick)
+    val currentMinimalClick by rememberUpdatedState(onMinimalClick ?: onClick)
 
     var leadingPx by remember { mutableIntStateOf(0) }
     var trailingPx by remember { mutableIntStateOf(0) }
@@ -330,7 +332,7 @@ fun BoxScope.LiquidDynamicIsland(
                 }
                 .size(d.Height)
                 .background(Color.Black)
-                .pointerInput(Unit) { detectTapGestures { currentClick() } },
+                .pointerInput(Unit) { detectTapGestures { currentMinimalClick() } },
             contentAlignment = Alignment.Center,
             content = minimal
         )

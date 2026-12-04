@@ -157,8 +157,8 @@ fun DynamicIslandContent() {
     val closeLaunch: () -> Unit = {
         val d = launched
         launched = null
-        if (d != null && demo == d) {
-            presentation = if (d == IslandDemo.TwoActivities) DynamicIslandPresentation.Minimal else DynamicIslandPresentation.Compact
+        if (d != null && (demo == d || demo == IslandDemo.TwoActivities)) {
+            presentation = if (demo == IslandDemo.TwoActivities) DynamicIslandPresentation.Minimal else DynamicIslandPresentation.Compact
         }
     }
     // Android back closes the opened app and returns to the running activity instead of leaving the page.
@@ -219,6 +219,8 @@ fun DynamicIslandContent() {
             onPresentationChange = { presentation = if (it == DynamicIslandPresentation.Compact && d == IslandDemo.TwoActivities) DynamicIslandPresentation.Minimal else it },
             // Ring/Silent and charging alerts don't open an app when tapped, as on iOS.
             onClick = { if (d != null && d != IslandDemo.Silent && d != IslandDemo.Charging) { launched = d; presentation = DynamicIslandPresentation.Idle } },
+            // The detached circle is the music activity: it opens Music while the timer stays in the island.
+            onMinimalClick = { launched = IslandDemo.Music; presentation = DynamicIslandPresentation.Compact },
             expandedHeight = when (d) {
                 IslandDemo.Silent, IslandDemo.Charging -> 57.dp
                 IslandDemo.Call, IslandDemo.Recording -> 76.dp
