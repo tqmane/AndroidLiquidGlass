@@ -3,10 +3,8 @@ package com.kyant.backdrop.catalog.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -29,6 +27,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,7 +38,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -47,11 +45,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -139,17 +140,17 @@ sealed class DynamicIslandGlow {
 object LiquidDynamicIslandDefaults {
     val IdleWidth: Dp = 125.dp
     val Height: Dp = 37.dp
-    val Top: Dp = 12.dp
+    val Top: Dp = 14.dp
 
     /** Outer margin between a compact view and the island's left/right cap; Apple HIG keeps 0 gap against the camera. */
-    val CompactSidePadding: Dp = 10.dp
+    val CompactSidePadding: Dp = 8.dp
 
     /** With two activities the attached one keeps only its leading view, growing the island leftward by this much. */
-    val MinimalLeadingWidth: Dp = 36.dp
+    val MinimalLeadingWidth: Dp = 34.dp
     val MinimalGap: Dp = 10.dp
-    val ExpandedInset: Dp = 12.dp
+    val ExpandedInset: Dp = 14.dp
     val ExpandedCornerRadius: Dp = 44.dp
-    val ExpandedPadding: Dp = 20.dp
+    val ExpandedPadding: Dp = 24.dp
 }
 
 private val SiriPalette = listOf(
@@ -350,7 +351,7 @@ fun BoxScope.LiquidDynamicIsland(
         val isExpanding = presentation == DynamicIslandPresentation.Expanded
         val isAttached = presentation != DynamicIslandPresentation.Idle
 
-        if ((from == DynamicIslandPresentation.Idle && isAttached) || isExpanding) {
+        if (from != presentation && ((from == DynamicIslandPresentation.Idle && isAttached) || isExpanding)) {
             launch {
                 wakeShimmer.snapTo(0f)
                 wakeShimmer.animateTo(1f, tween((460 * motionScale).roundToInt(), easing = LinearEasing))
@@ -419,17 +420,24 @@ fun BoxScope.LiquidDynamicIsland(
     }
 
     // Continuous rotation phase for Siri / Apple Intelligence edge aura & privacy dot pulse
-    val infinite = rememberInfiniteTransition()
-    val auraAngle by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing), RepeatMode.Restart),
-    )
-    val ambientBreath by infinite.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(tween(1600), RepeatMode.Reverse),
-    )
+    // Runs only while a glow is shown, so a resting island draws no frames.
+    val auraAngle = remember { Animatable(0f) }
+    val ambientBreath = remember { Animatable(1f) }
+    val glowing = glow != DynamicIslandGlow.None
+    LaunchedEffect(glowing, motionScale) {
+        if (!glowing) return@LaunchedEffect
+        launch {
+            auraAngle.snapTo(0f)
+            auraAngle.animateTo(
+                360f,
+                infiniteRepeatable(tween((2800 * motionScale).roundToInt(), easing = LinearEasing), RepeatMode.Restart),
+            )
+        }
+        launch {
+            ambientBreath.snapTo(0.85f)
+            ambientBreath.animateTo(1.12f, infiniteRepeatable(tween((1600 * motionScale).roundToInt()), RepeatMode.Reverse))
+        }
+    }
 
     val privacyAlpha by animateFloatAsState(
         targetValue = if (privacyIndicator != DynamicIslandPrivacyIndicator.None) 1f else 0f,
@@ -451,7 +459,7 @@ fun BoxScope.LiquidDynamicIsland(
                 val idleW = d.IdleWidth.toPx()
                 val baseH = d.Height.toPx()
                 val side = compactSideWidth?.toPx()
-                    ?: (maxOf(leadingPx, trailingPx) + d.CompactSidePadding.toPx() + 4.dp.toPx())
+                    ?: (maxOf(leadingPx, trailingPx) + d.CompactSidePadding.toPx())
                 val compactW = idleW + 2f * side
                 val maxAllowedW = (constraints.maxWidth - 2f * d.ExpandedInset.toPx()).coerceAtLeast(idleW)
                 val targetExpandedW = (expandedWidth?.toPx()?.coerceAtMost(maxAllowedW) ?: maxAllowedW)
@@ -493,14 +501,6 @@ fun BoxScope.LiquidDynamicIsland(
                 }
             }
     ) {
-        val ew = expandWProgress.value
-        val eh = expandHProgress.value
-        val c = compactWProgress.value
-        val m = miniProgress.value
-        val press = pressProgress.value
-        val activeDx = dragOffsetX + settleX.value
-        val activeDy = dragOffsetY + settleY.value
-
         val idleWPx = with(density) { d.IdleWidth.toPx() }
         val baseHPx = with(density) { d.Height.toPx() }
         val gapPx = with(density) { d.MinimalGap.toPx() }
@@ -510,12 +510,19 @@ fun BoxScope.LiquidDynamicIsland(
             Modifier
                 .fillMaxSize()
                 .drawBehind {
+                    val ew = expandWProgress.value
+                    val eh = expandHProgress.value
+                    val c = compactWProgress.value
+                    val m = miniProgress.value
+                    val press = pressProgress.value
+                    val activeDx = dragOffsetX + settleX.value
+                    val activeDy = dragOffsetY + settleY.value
                     val hostCenterX = size.width / 2f
                     val rubberX = 16.dp.toPx() * tanh(activeDx / 72.dp.toPx())
                     val rubberY = 18.dp.toPx() * tanh(activeDy / 80.dp.toPx())
 
                     val side = compactSideWidth?.toPx()
-                        ?: (maxOf(leadingPx, trailingPx) + d.CompactSidePadding.toPx() + 4.dp.toPx())
+                        ?: (maxOf(leadingPx, trailingPx) + d.CompactSidePadding.toPx())
                     val compactW = idleWPx + 2f * side
                     val maxAllowedW = (size.width - 2f * d.ExpandedInset.toPx()).coerceAtLeast(idleWPx)
                     val targetExpandedW = (expandedWidth?.toPx()?.coerceAtMost(maxAllowedW) ?: maxAllowedW)
@@ -560,8 +567,8 @@ fun BoxScope.LiquidDynamicIsland(
                     val unifiedPath = buildUnifiedDynamicIslandPath(mainRect, mainRadius, miniRect, pinchPx)
 
                     // 1. Soft Light-Mode Elevation Shadow (when expanded or active over light surfaces)
-                    if (!dark) {
-                        val shadowStrength = lerp(0.10f, 0.24f, eh.coerceIn(0f, 1f))
+                    val shadowStrength = 0.24f * eh.coerceIn(0f, 1f)
+                    if (!dark && shadowStrength > 0.001f) {
                         drawRoundRect(
                             color = Color.Black.copy(alpha = shadowStrength * 0.45f),
                             topLeft = Offset(mainRect.left - 2.dp.toPx(), mainRect.top + 4.dp.toPx()),
@@ -581,8 +588,8 @@ fun BoxScope.LiquidDynamicIsland(
                         unifiedPath = unifiedPath,
                         mainRect = mainRect,
                         glow = glow,
-                        auraAngle = auraAngle,
-                        breath = ambientBreath,
+                        auraAngle = auraAngle.value,
+                        breath = ambientBreath.value,
                     )
 
                     // 3. Pure OLED #000000 Fill + Inner Ambient Lighting + Hardware Sensor Lens + Rim
@@ -593,8 +600,8 @@ fun BoxScope.LiquidDynamicIsland(
                         drawIslandInnerGlow(
                             mainRect = mainRect,
                             glow = glow,
-                            auraAngle = auraAngle,
-                            breath = ambientBreath,
+                            auraAngle = auraAngle.value,
+                            breath = ambientBreath.value,
                         )
 
                         // Hardware TrueDepth sensor lens & live privacy dot inside sensor zone
@@ -720,11 +727,18 @@ fun BoxScope.LiquidDynamicIsland(
             Box(
                 Modifier
                     .layout { measurable, constraints ->
+                        val ew = expandWProgress.value
+                        val eh = expandHProgress.value
+                        val c = compactWProgress.value
+                        val m = miniProgress.value
+                        val press = pressProgress.value
+                        val activeDx = dragOffsetX + settleX.value
+                        val activeDy = dragOffsetY + settleY.value
                         val hostCenterX = constraints.maxWidth / 2f
                         val rubberX = 16.dp.toPx() * tanh(activeDx / 72.dp.toPx())
                         val rubberY = 18.dp.toPx() * tanh(activeDy / 80.dp.toPx())
                         val side = compactSideWidth?.toPx()
-                            ?: (maxOf(leadingPx, trailingPx) + d.CompactSidePadding.toPx() + 4.dp.toPx())
+                            ?: (maxOf(leadingPx, trailingPx) + d.CompactSidePadding.toPx())
                         val compactW = idleWPx + 2f * side
                         val maxAllowedW = (constraints.maxWidth - 2f * d.ExpandedInset.toPx()).coerceAtLeast(idleWPx)
                         val targetExpandedW = (expandedWidth?.toPx()?.coerceAtMost(maxAllowedW) ?: maxAllowedW)
@@ -748,6 +762,7 @@ fun BoxScope.LiquidDynamicIsland(
                         }
                     }
                     .graphicsLayer {
+                        val ew = expandWProgress.value
                         val r = lerp(baseHPx / 2f, animExpandedCornerPx.value, ew.coerceIn(0f, 1f))
                             .coerceIn(0f, min(size.width, size.height) / 2f)
                         shape = RoundedRectangle(r.toDp())
@@ -847,99 +862,93 @@ fun BoxScope.LiquidDynamicIsland(
             ) {
                 // Spring-coupled visibility curves: compact blurs & travels outward rapidly as expand rises;
                 // expanded unblurs and scales smoothly from top-center!
-                val expandClamped = eh.coerceIn(0f, 1f)
-                val compactPresence = ((c.coerceIn(0f, 1f) * (1f - expandClamped * 3.1f))).coerceIn(0f, 1f)
-                val minimalLeadingPresence = max(
-                    compactPresence,
-                    (m.coerceIn(0f, 1f) * (1f - expandClamped * 3.1f)).coerceIn(0f, 1f),
+                // Read from layer blocks so springs only redraw, not recompose the slots.
+                fun expandClamped() = expandHProgress.value.coerceIn(0f, 1f)
+                fun compactPresence() = (compactWProgress.value.coerceIn(0f, 1f) * (1f - expandClamped() * 3.1f)).coerceIn(0f, 1f)
+                fun minimalLeadingPresence() = max(
+                    compactPresence(),
+                    (miniProgress.value.coerceIn(0f, 1f) * (1f - expandClamped() * 3.1f)).coerceIn(0f, 1f),
                 )
-                val expandedPresence = ((expandClamped - 0.16f) / 0.84f).coerceIn(0f, 1f)
+                fun expandedPresence() = ((expandClamped() - 0.16f) / 0.84f).coerceIn(0f, 1f)
+                val showExpanded by remember { derivedStateOf { expandedPresence() > 0.005f } }
+                // Hidden slots leave composition so their own animations (waveforms, timers) stop drawing.
+                val showLeading by remember { derivedStateOf { minimalLeadingPresence() > 0f } }
+                val showTrailing by remember { derivedStateOf { compactPresence() > 0f } }
 
                 val sidePadding = d.CompactSidePadding
 
                 // Leading Compact / Minimal slot (blur applied only during active morph transitions)
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            alpha = minimalLeadingPresence
-                            val s = lerp(0.78f, 1f, minimalLeadingPresence)
-                            scaleX = s
-                            scaleY = s
-                            translationX = -10.dp.toPx() * (1f - minimalLeadingPresence)
-                            translationY = 6.dp.toPx() * expandClamped
-                        }
-                        .then(
-                            if (minimalLeadingPresence in 0.005f..0.995f) {
-                                Modifier.blur(10.dp * (1f - minimalLeadingPresence))
-                            } else {
-                                Modifier
-                            }
-                        ),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Box(
-                        Modifier
-                            .padding(start = sidePadding)
-                            .wrapContentWidth()
-                            .height(d.Height)
-                            .onSizeChanged { leadingPx = it.width },
-                        contentAlignment = Alignment.Center,
-                        content = compactLeading,
-                    )
-                }
-
-                // Trailing Compact slot
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            alpha = compactPresence
-                            val s = lerp(0.78f, 1f, compactPresence)
-                            scaleX = s
-                            scaleY = s
-                            translationX = 10.dp.toPx() * (1f - compactPresence)
-                            translationY = 6.dp.toPx() * expandClamped
-                        }
-                        .then(
-                            if (compactPresence in 0.005f..0.995f) {
-                                Modifier.blur(10.dp * (1f - compactPresence))
-                            } else {
-                                Modifier
-                            }
-                        ),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    Box(
-                        Modifier
-                            .padding(end = sidePadding)
-                            .wrapContentWidth()
-                            .height(d.Height)
-                            .onSizeChanged { trailingPx = it.width },
-                        contentAlignment = Alignment.Center,
-                        content = compactTrailing,
-                    )
-                }
-
-                // Expanded presentation (either custom full-bleed `expandedContent` or 4-region ActivityKit layout)
-                if (expandedPresence > 0.005f) {
+                if (showLeading) {
                     Box(
                         Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                alpha = expandedPresence
-                                val s = lerp(0.86f, 1f, expandedPresence)
+                                val p = minimalLeadingPresence()
+                                alpha = p
+                                val s = lerp(0.78f, 1f, p)
+                                scaleX = s
+                                scaleY = s
+                                translationX = -10.dp.toPx() * (1f - p)
+                                translationY = 6.dp.toPx() * expandClamped()
+                                morphBlur(10.dp, p)
+                            },
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Box(
+                            Modifier
+                                .padding(start = sidePadding)
+                                .wrapContentWidth()
+                                .height(d.Height)
+                                .onSizeChanged { leadingPx = it.width },
+                            contentAlignment = Alignment.Center,
+                            content = compactLeading,
+                        )
+                    }
+                }
+
+                // Trailing Compact slot
+                if (showTrailing) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val p = compactPresence()
+                                alpha = p
+                                val s = lerp(0.78f, 1f, p)
+                                scaleX = s
+                                scaleY = s
+                                translationX = 10.dp.toPx() * (1f - p)
+                                translationY = 6.dp.toPx() * expandClamped()
+                                morphBlur(10.dp, p)
+                            },
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Box(
+                            Modifier
+                                .padding(end = sidePadding)
+                                .wrapContentWidth()
+                                .height(d.Height)
+                                .onSizeChanged { trailingPx = it.width },
+                            contentAlignment = Alignment.Center,
+                            content = compactTrailing,
+                        )
+                    }
+                }
+
+                // Expanded presentation (either custom full-bleed `expandedContent` or 4-region ActivityKit layout)
+                if (showExpanded) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val p = expandedPresence()
+                                alpha = p
+                                val s = lerp(0.86f, 1f, p)
                                 scaleX = s
                                 scaleY = s
                                 transformOrigin = TransformOrigin(0.5f, 0f)
+                                morphBlur(13.dp, p)
                             }
-                            .then(
-                                if (expandedPresence < 0.995f) {
-                                    Modifier.blur(13.dp * (1f - expandedPresence))
-                                } else {
-                                    Modifier
-                                }
-                            )
                     ) {
                         if (expandedContent != null) {
                             expandedContent()
@@ -968,12 +977,17 @@ fun BoxScope.LiquidDynamicIsland(
             }
 
             // Detached minimal droplet content & tap/long-press target
-            if (m > 0.02f && ew < 0.65f) {
-                val fadeByExpand = (1f - ew / 0.65f).coerceIn(0f, 1f)
-                val dropletAlpha = (((m - 0.25f) / 0.75f).coerceIn(0f, 1f) * fadeByExpand)
+            val showDroplet by remember { derivedStateOf { miniProgress.value > 0.02f && expandWProgress.value < 0.65f } }
+            if (showDroplet) {
+                fun fadeByExpand() = (1f - expandWProgress.value / 0.65f).coerceIn(0f, 1f)
+                fun dropletAlpha() = ((miniProgress.value - 0.25f) / 0.75f).coerceIn(0f, 1f) * fadeByExpand()
                 Box(
                     Modifier
                         .layout { measurable, constraints ->
+                            val m = miniProgress.value
+                            val fadeByExpand = fadeByExpand()
+                            val activeDx = dragOffsetX + settleX.value
+                            val activeDy = dragOffsetY + settleY.value
                             val hostCenterX = constraints.maxWidth / 2f
                             val rubberX = 16.dp.toPx() * tanh(activeDx / 72.dp.toPx())
                             val rubberY = 18.dp.toPx() * tanh(activeDy / 80.dp.toPx())
@@ -988,6 +1002,7 @@ fun BoxScope.LiquidDynamicIsland(
                             layout(p.width, p.height) { p.place(x, y) }
                         }
                         .graphicsLayer {
+                            val dropletAlpha = dropletAlpha()
                             alpha = dropletAlpha
                             val s = lerp(0.6f, 1f, dropletAlpha)
                             scaleX = s
@@ -995,7 +1010,11 @@ fun BoxScope.LiquidDynamicIsland(
                             shape = RoundedRectangle(d.Height / 2)
                             clip = true
                         }
-                        .blur(8.dp * (1f - dropletAlpha))
+                        .graphicsLayer {
+                            val r = 8.dp.toPx() * (1f - dropletAlpha())
+                            renderEffect = if (r > 0f) BlurEffect(r, r, TileMode.Clamp) else null
+                            clip = true
+                        }
                         .pointerInput(Unit) {
                             detectTapGestures(
                                 onTap = { currentMinimalClick() },
@@ -1008,6 +1027,14 @@ fun BoxScope.LiquidDynamicIsland(
             }
         }
     }
+}
+
+// Modifier.blur, set from a layer block so the radius can follow a spring without recomposing.
+private fun GraphicsLayerScope.morphBlur(radius: Dp, presence: Float) {
+    val blurring = presence in 0.005f..0.995f
+    val r = radius.toPx() * (1f - presence)
+    renderEffect = if (blurring) BlurEffect(r, r, TileMode.Clamp) else null
+    clip = blurring
 }
 
 private fun DrawScope.drawIslandOuterGlow(
