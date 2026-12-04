@@ -34,6 +34,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.catalog.components.LocalGlassBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.catalog.components.GlassColors
 import com.kyant.backdrop.catalog.components.GlassIcon
@@ -163,8 +165,18 @@ fun UITableView(
     val scope = UITableViewScope().apply(content)
     Column(modifier.fillMaxWidth()) {
         scope.sections.forEach { (header, footer, section) ->
-            GroupedSection(header, cellBackgroundColor) {
-                section.rows.forEachIndexed { index, row -> row(index > 0) }
+            // Accessory glass (a UISwitch thumb) samples the cell background over the page, not the wallpaper behind the section.
+            val cellBackdrop = rememberLayerBackdrop()
+            val accessoryBackdrop = rememberCombinedBackdrop(LocalGlassBackdrop.current, cellBackdrop)
+            GroupedSection(header, Color.Transparent) {
+                Box(Modifier.fillMaxWidth()) {
+                    Box(Modifier.matchParentSize().layerBackdrop(cellBackdrop).background(cellBackgroundColor))
+                    Column(Modifier.fillMaxWidth()) {
+                        CompositionLocalProvider(LocalGlassBackdrop provides accessoryBackdrop) {
+                            section.rows.forEachIndexed { index, row -> row(index > 0) }
+                        }
+                    }
+                }
             }
             if (footer != null) {
                 BasicText(

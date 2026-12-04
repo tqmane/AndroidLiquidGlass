@@ -60,6 +60,7 @@ import com.kyant.backdrop.uikit.UISlider
 import com.kyant.backdrop.uikit.UIStepper
 import com.kyant.backdrop.uikit.UISwitch
 import com.kyant.backdrop.uikit.UIReturnKeyType
+import com.kyant.backdrop.uikit.UITabBar
 import com.kyant.backdrop.uikit.UITableView
 import com.kyant.backdrop.uikit.UITableViewCellAccessoryType
 import com.kyant.backdrop.uikit.UITextField
@@ -82,6 +83,7 @@ fun UIKitCatalogContent() {
     var currentPage by remember { mutableIntStateOf(1) }
     var statusBanner by remember { mutableStateOf("Ready — zero manual Backdrop parameters") }
     var notificationsOn by remember { mutableStateOf(true) }
+    var selectedTab by remember { mutableIntStateOf(0) }
     var showPreviews by remember { mutableStateOf(true) }
     var userName by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -446,6 +448,13 @@ fun UIKitCatalogContent() {
                 }
 
                 UITextField(note, { note = it }, "UITextField (.roundedRect)")
+
+                BasicText("UITabBar", Modifier.padding(start = 16.dp), style = TextStyle(GlassColors.secondaryLabel(), 13.sp))
+                UITabBar(
+                    items = listOf(GlassIcons.House to "Home", GlassIcons.Search to "Search", GlassIcons.Bookmark to "Saved", GlassIcons.Gear to "Settings"),
+                    selectedIndex = selectedTab,
+                    onTabSelected = { selectedTab = it },
+                )
 
                 AVPlayerViewController(
                     player = player,
