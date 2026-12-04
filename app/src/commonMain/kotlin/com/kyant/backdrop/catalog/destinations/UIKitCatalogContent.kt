@@ -84,6 +84,7 @@ fun UIKitCatalogContent() {
     var statusBanner by remember { mutableStateOf("Ready — zero manual Backdrop parameters") }
     var notificationsOn by remember { mutableStateOf(true) }
     var selectedTab by remember { mutableIntStateOf(0) }
+    var routeActive by remember { mutableStateOf(false) }
     var showPreviews by remember { mutableStateOf(true) }
     var userName by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -460,6 +461,8 @@ fun UIKitCatalogContent() {
                     player = player,
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedRectangle(20.dp)),
                     showsFullscreenButton = false,
+                    onRoutePicker = { routeActive = !routeActive },
+                    isExternalPlaybackActive = routeActive,
                 ) {
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF0A84FF), Color(0xFF1C1C1E), Color(0xFFFF375F)))))
                 }

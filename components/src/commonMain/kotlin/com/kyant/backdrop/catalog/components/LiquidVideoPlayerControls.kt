@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -132,8 +133,10 @@ fun LiquidVideoPlayer(
     state: VideoPlayerState,
     modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null,
+    onAirPlay: (() -> Unit)? = null,
+    airPlayActive: Boolean = false,
     frame: @Composable BoxScope.() -> Unit,
-) = LiquidVideoPlayer(state, modifier, onClose, LiquidVideoPlayerIcons(), frame = frame)
+) = LiquidVideoPlayer(state, modifier, onClose, LiquidVideoPlayerIcons(), onAirPlay = onAirPlay, airPlayActive = airPlayActive, frame = frame)
 
 /** An iOS 26 AVKit-style player: [frame] is the video surface, sampled as the backdrop of the glass chrome. */
 @Composable
@@ -145,13 +148,16 @@ fun LiquidVideoPlayer(
     onControlsVisibleChange: (Boolean) -> Unit = {},
     showsPictureInPicture: Boolean = true,
     showFullscreenButton: Boolean = true,
+    onAirPlay: (() -> Unit)? = null,
+    airPlayActive: Boolean = false,
+    airPlayActiveColor: Color = GlassColors.accent(),
     frame: @Composable BoxScope.() -> Unit,
 ) {
     val backdrop = rememberLayerBackdrop()
     Box(modifier) {
         Box(Modifier.matchParentSize().clipToBounds().layerBackdrop(backdrop), content = frame)
         CompositionLocalProvider(LocalGlassDarkAppearance provides true) {
-            LiquidVideoPlayerControls(state, backdrop, onClose = onClose, icons = icons, onControlsVisibleChange = onControlsVisibleChange, showsPictureInPicture = showsPictureInPicture, showFullscreenButton = showFullscreenButton)
+            LiquidVideoPlayerControls(state, backdrop, onClose = onClose, icons = icons, onControlsVisibleChange = onControlsVisibleChange, showsPictureInPicture = showsPictureInPicture, showFullscreenButton = showFullscreenButton, onAirPlay = onAirPlay, airPlayActive = airPlayActive, airPlayActiveColor = airPlayActiveColor)
         }
     }
 }
@@ -168,7 +174,9 @@ fun LiquidVideoPlayer(
  * [controlTint] is the Tinted Liquid Glass color of the capsules. Set [showsPictureInPicture] to false where the player
  * can't enter Picture in Picture: the button is left out and the capsule closes up, as on iOS. Set [showFullscreenButton]
  * to false where the app has no fullscreen presentation: the full screen button (and its accessibility node) is left out
- * the same way.
+ * the same way. [onAirPlay] is called when the AirPlay button is pressed (open the app's route or Cast picker there); when
+ * it is null the button is left out the same way. [airPlayActive] tints the AirPlay icon with [airPlayActiveColor] while
+ * the video plays on another device, as AVKit does.
  */
 @Composable
 fun BoxScope.LiquidVideoPlayerControls(
@@ -182,6 +190,9 @@ fun BoxScope.LiquidVideoPlayerControls(
     onControlsVisibleChange: (Boolean) -> Unit = {},
     showsPictureInPicture: Boolean = true,
     showFullscreenButton: Boolean = true,
+    onAirPlay: (() -> Unit)? = null,
+    airPlayActive: Boolean = false,
+    airPlayActiveColor: Color = GlassColors.accent(),
     volume: (@Composable (onInteraction: () -> Unit) -> Unit)? = { onInteraction ->
         LiquidVolumeControl(state, backdrop, icons = LiquidVolumeIcons(), onInteraction = onInteraction, tint = controlTint)
     },
@@ -244,10 +255,21 @@ fun BoxScope.LiquidVideoPlayerControls(
                 if (full && onClose != null) {
                     LiquidIconButton(icons.close, "Close", { touch(); onClose() }, backdrop, size = barHeight, iconSize = 18.dp, iconColor = Color.White, tint = controlTint)
                 }
-                LiquidButtonGroup(backdrop, height = barHeight, tint = controlTint) {
-                    if (!full && showFullscreenButton) LiquidGroupItem(icons.fullscreen, "Full screen", { touch(); state.fullscreen = true }, color = Color.White)
-                    if (showsPictureInPicture) LiquidGroupItem(icons.pictureInPicture, "Picture in Picture", { touch(); state.pictureInPicture = !state.pictureInPicture }, color = Color.White)
-                    LiquidGroupItem(icons.airPlay, "AirPlay", { touch() }, color = Color.White)
+                val showsFullscreen = !full && showFullscreenButton
+                if (showsFullscreen || showsPictureInPicture || onAirPlay != null) {
+                    LiquidButtonGroup(backdrop, height = barHeight, tint = controlTint) {
+                        if (showsFullscreen) LiquidGroupItem(icons.fullscreen, "Full screen", { touch(); state.fullscreen = true }, color = Color.White)
+                        if (showsPictureInPicture) LiquidGroupItem(icons.pictureInPicture, "Picture in Picture", { touch(); state.pictureInPicture = !state.pictureInPicture }, color = Color.White)
+                        if (onAirPlay != null) {
+                            LiquidGroupItem(
+                                icons.airPlay,
+                                "AirPlay",
+                                { touch(); onAirPlay() },
+                                Modifier.semantics { stateDescription = if (airPlayActive) "Connected" else "Not connected" },
+                                color = if (airPlayActive) airPlayActiveColor else Color.White,
+                            )
+                        }
+                    }
                 }
                 if (volume != null) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { volume(touch) }

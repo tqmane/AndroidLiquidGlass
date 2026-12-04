@@ -139,6 +139,8 @@ LiquidVideoPlayer(
     Modifier.fillMaxWidth().aspectRatio(16f / 9f),
     captionText = { language -> captionsFor(language) },
     onClose = { state.fullscreen = false },
+    onAirPlay = { openCastPicker() },   // null leaves the AirPlay button out
+    airPlayActive = isCasting,          // tints the icon with airPlayActiveColor (accent)
 ) { VideoSurface() } // your ExoPlayer / AVPlayer / image frame
 ```
 

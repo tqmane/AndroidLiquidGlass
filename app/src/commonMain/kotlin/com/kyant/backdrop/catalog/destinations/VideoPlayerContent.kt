@@ -18,6 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -38,13 +42,16 @@ import kotlin.random.Random
 @Composable
 fun VideoPlayerContent() {
     val state = rememberVideoPlayerState(duration = 60f)
+    var airPlay by remember { mutableStateOf(false) }
     BackHandler(state.fullscreen) { state.fullscreen = false }
     LockLandscape(state.fullscreen)
     if (state.fullscreen) {
         LiquidVideoPlayer(
             state,
             Modifier.fillMaxSize().background(Color.Black),
-            onClose = { state.fullscreen = false }
+            onClose = { state.fullscreen = false },
+            onAirPlay = { airPlay = !airPlay },
+            airPlayActive = airPlay,
         ) { NightSkyFrame() }
         return
     }
@@ -65,7 +72,9 @@ fun VideoPlayerContent() {
         )
         LiquidVideoPlayer(
             state,
-            Modifier.padding(horizontal = 16.dp).widthIn(max = maxPlayerWidth).fillMaxWidth().aspectRatio(16f / 9f)
+            Modifier.padding(horizontal = 16.dp).widthIn(max = maxPlayerWidth).fillMaxWidth().aspectRatio(16f / 9f),
+            onAirPlay = { airPlay = !airPlay },
+            airPlayActive = airPlay,
         ) { NightSkyFrame() }
         BasicText(
             "Night over the mountains",
