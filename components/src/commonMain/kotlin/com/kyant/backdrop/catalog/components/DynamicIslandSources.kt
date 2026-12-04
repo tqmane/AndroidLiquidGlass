@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 
 /**
@@ -59,7 +60,7 @@ fun rememberFlashlightSource(brightness: Float = 0.7f, beamWidth: Float = 0.6f):
 
 /**
  * What is playing, for the Now Playing island. Android apps can bind a `MediaController`
- * (`rememberMediaControllerNowPlaying`), which also brings the track's cover art.
+ * (`rememberMediaControllerNowPlaying`), which also brings the track's cover art and dominant accent color.
  */
 @Stable
 interface NowPlayingSource {
@@ -69,10 +70,15 @@ interface NowPlayingSource {
     val isPlaying: Boolean
     val positionMillis: Long
     val durationMillis: Long
+
+    /** Dominant vibrant color extracted from the album art, used to tint the waveform, keyline, and ambient glow. */
+    val accentColor: Color get() = Color(0xFFFF375F)
+
     fun playPause()
     fun skipToNext()
     fun skipToPrevious()
     fun seekTo(positionMillis: Long) {}
+    fun openAudioRoutePicker() {}
 }
 
 class MutableNowPlayingSource(
@@ -81,8 +87,10 @@ class MutableNowPlayingSource(
     artwork: ImageBitmap? = null,
     isPlaying: Boolean = false,
     durationMillis: Long = 0L,
+    accentColor: Color = Color(0xFFFF375F),
     private val onNext: () -> Unit = {},
     private val onPrevious: () -> Unit = {},
+    private val onRouteClick: () -> Unit = {},
 ) : NowPlayingSource {
     override var title by mutableStateOf(title)
     override var artist by mutableStateOf(artist)
@@ -90,6 +98,8 @@ class MutableNowPlayingSource(
     override var isPlaying by mutableStateOf(isPlaying)
     override var positionMillis by mutableLongStateOf(0L)
     override var durationMillis by mutableLongStateOf(durationMillis)
+    override var accentColor by mutableStateOf(accentColor)
+
     override fun playPause() {
         isPlaying = !isPlaying
     }
@@ -97,8 +107,10 @@ class MutableNowPlayingSource(
     override fun skipToNext() = onNext()
     override fun skipToPrevious() = onPrevious()
     override fun seekTo(positionMillis: Long) {
-        this.positionMillis = positionMillis.coerceIn(0L, durationMillis)
+        this.positionMillis = positionMillis.coerceIn(0L, durationMillis.coerceAtLeast(0L))
     }
+
+    override fun openAudioRoutePicker() = onRouteClick()
 }
 
 /** A screen recording in progress. Android apps can bind a `MediaProjection` (`rememberMediaProjectionRecording`). */
@@ -129,10 +141,12 @@ interface CallSource {
     val state: CallState
     val elapsedSeconds: Int
     val isMuted: Boolean
+    val isSpeakerOn: Boolean get() = false
     fun answer()
     fun decline()
     fun end()
     fun updateMuted(muted: Boolean)
+    fun updateSpeaker(speaker: Boolean) {}
 }
 
 class MutableCallSource(
@@ -148,6 +162,7 @@ class MutableCallSource(
     override var state by mutableStateOf(state)
     override var elapsedSeconds by mutableIntStateOf(0)
     override var isMuted by mutableStateOf(false)
+    override var isSpeakerOn by mutableStateOf(false)
     override fun answer() {
         state = CallState.Active
         elapsedSeconds = 0
@@ -161,5 +176,9 @@ class MutableCallSource(
 
     override fun updateMuted(muted: Boolean) {
         isMuted = muted
+    }
+
+    override fun updateSpeaker(speaker: Boolean) {
+        isSpeakerOn = speaker
     }
 }

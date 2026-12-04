@@ -2,6 +2,7 @@ package com.kyant.backdrop.catalog.components
 
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.MediaMetadata
@@ -16,6 +17,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -23,10 +25,13 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.delay
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -98,21 +103,25 @@ fun rememberCameraTorchSource(cameraId: String? = null): CameraTorchSource {
     return source
 }
 
-/** [NowPlayingSource] over a platform [MediaController], with the track's cover art from its metadata. */
+/** [NowPlayingSource] over a platform [MediaController], with cover art and vibrant palette color extracted from metadata. */
 class MediaControllerNowPlayingSource(val controller: MediaController) : NowPlayingSource {
     private var metadata by mutableStateOf(controller.metadata)
     private var playback by mutableStateOf(controller.playbackState)
     private var tick by mutableLongStateOf(0L)
 
-    override val title: String get() = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
-    override val artist: String
-        get() = metadata?.let { it.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: it.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) }.orEmpty()
-    override val artwork: ImageBitmap? by androidx.compose.runtime.derivedStateOf {
+    private val rawBitmap: Bitmap? by derivedStateOf {
         metadata?.let {
             it.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: it.getBitmap(MediaMetadata.METADATA_KEY_ART)
                 ?: it.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        }?.asImageBitmap()
+        }
     }
+
+    override val title: String get() = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
+    override val artist: String
+        get() = metadata?.let { it.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: it.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) }.orEmpty()
+    override val artwork: ImageBitmap? by derivedStateOf { rawBitmap?.asImageBitmap() }
+    override val accentColor: Color by derivedStateOf { extractVibrantIslandAccent(rawBitmap) }
+
     override val isPlaying: Boolean get() = playback?.state == PlaybackState.STATE_PLAYING
     override val durationMillis: Long get() = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
     override val positionMillis: Long
@@ -145,6 +154,42 @@ class MediaControllerNowPlayingSource(val controller: MediaController) : NowPlay
     internal fun advance() {
         tick++
     }
+}
+
+private fun extractVibrantIslandAccent(bitmap: Bitmap?): Color {
+    if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0 || bitmap.isRecycled) {
+        return Color(0xFFFF375F)
+    }
+    var bestScore = -1f
+    var bestR = 1f
+    var bestG = 0.22f
+    var bestB = 0.37f
+    val steps = 6
+    runCatching {
+        for (iy in 0 until steps) {
+            val y = ((iy + 0.5f) * bitmap.height / steps).toInt().coerceIn(0, bitmap.height - 1)
+            for (ix in 0 until steps) {
+                val x = ((ix + 0.5f) * bitmap.width / steps).toInt().coerceIn(0, bitmap.width - 1)
+                val px = bitmap.getPixel(x, y)
+                val r = ((px shr 16) and 0xFF) / 255f
+                val g = ((px shr 8) and 0xFF) / 255f
+                val b = (px and 0xFF) / 255f
+                val hi = max(r, max(g, b))
+                val lo = min(r, min(g, b))
+                val sat = if (hi > 0.05f) (hi - lo) / hi else 0f
+                val score = sat * (0.4f + 0.6f * hi)
+                if (score > bestScore && hi > 0.18f) {
+                    bestScore = score
+                    // Lift dark album colors slightly so waveforms and keylines stay luminous over #000000 OLED.
+                    val lift = if (hi < 0.65f) 0.65f / hi else 1f
+                    bestR = (r * lift).coerceIn(0f, 1f)
+                    bestG = (g * lift).coerceIn(0f, 1f)
+                    bestB = (b * lift).coerceIn(0f, 1f)
+                }
+            }
+        }
+    }
+    return if (bestScore < 0.08f) Color(0xFF8EA2FF) else Color(bestR, bestG, bestB, 1f)
 }
 
 /** Binds [controller] (your own session's, or one from [rememberActiveMediaController]); null when nothing plays. */
