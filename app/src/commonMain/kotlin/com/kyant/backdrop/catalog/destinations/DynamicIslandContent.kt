@@ -148,6 +148,14 @@ fun DynamicIslandContent() {
     LaunchedEffect(launched) { launch.animateTo(if (launched != null) 1f else 0f, spring(0.86f, 420f)) }
     var timerRunning by remember { mutableStateOf(true) }
     var callAnswered by remember { mutableStateOf(false) }
+    var elapsed by remember { mutableIntStateOf(0) }
+    LaunchedEffect(demo, callAnswered) {
+        elapsed = 0
+        while ((demo == IslandDemo.Call && callAnswered) || demo == IslandDemo.Recording) {
+            delay(1000)
+            elapsed++
+        }
+    }
 
     LaunchedEffect(demo, timerRunning) {
         while (timerRunning) {
@@ -255,10 +263,10 @@ fun DynamicIslandContent() {
                 else -> LiquidDynamicIslandDefaults.IdleWidth - 12.dp
             },
             compactLeading = { if (d != null) CompactLeading(d, nowPlaying) },
-            compactTrailing = { if (d != null) CompactTrailing(d, seconds, playing) },
+            compactTrailing = { if (d != null) CompactTrailing(d, seconds, elapsed, playing) },
             minimal = { Box(Modifier.size(17.dp).clip(RoundedRectangle(4.dp)).background(Brush.linearGradient(listOf(Pink, Color(0xFF5E5CE6))))) },
             // Long-pressing the two-activity island expands the attached one (the timer).
-            expandedLeading = { if (d != null) ExpandedLeading(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, nowPlaying) },
+            expandedLeading = { if (d != null) ExpandedLeading(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, nowPlaying, elapsed) },
             expandedTrailing = { if (d != null) ExpandedTrailing(
                     if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, seconds, callAnswered,
                     onAnswer = { callAnswered = true; presentation = DynamicIslandPresentation.Compact },
@@ -292,18 +300,18 @@ private fun CompactLeading(d: IslandDemo, np: NowPlayingSource) = when (d) {
 }
 
 @Composable
-private fun CompactTrailing(d: IslandDemo, seconds: Int, playing: Boolean) = when (d) {
+private fun CompactTrailing(d: IslandDemo, seconds: Int, elapsed: Int, playing: Boolean) = when (d) {
     IslandDemo.Timer -> BasicText(clock(seconds), style = TextStyle(Orange, 13.sp, FontWeight.SemiBold))
     IslandDemo.Music -> Waveform(Pink, playing, Modifier.size(12.dp, 14.dp))
     IslandDemo.Flashlight -> Box(Modifier.size(8.dp).clip(RoundedRectangle(4.dp)).background(Yellow))
     IslandDemo.Delivery -> BasicText("8m", style = TextStyle(Teal, 13.sp, FontWeight.SemiBold))
-    IslandDemo.Call -> BasicText("0:42", style = TextStyle(Green, 13.sp, FontWeight.SemiBold))
-    IslandDemo.Recording -> BasicText("0:07", style = TextStyle(Red, 13.sp, FontWeight.SemiBold))
+    IslandDemo.Call -> BasicText(clock(elapsed), style = TextStyle(Green, 13.sp, FontWeight.SemiBold))
+    IslandDemo.Recording -> BasicText(clock(elapsed), style = TextStyle(Red, 13.sp, FontWeight.SemiBold))
     else -> Unit
 }
 
 @Composable
-private fun ExpandedLeading(d: IslandDemo, np: NowPlayingSource) = when (d) {
+private fun ExpandedLeading(d: IslandDemo, np: NowPlayingSource, elapsed: Int) = when (d) {
     IslandDemo.Timer -> GlassIcon(GlassIcons.Clock, Orange, Modifier.size(24.dp))
     IslandDemo.Music -> Artwork(np.artwork, 33.dp, 8.dp)
     IslandDemo.Delivery -> GlassIcon(PackageIcon, Teal, Modifier.size(31.dp))
@@ -319,7 +327,7 @@ private fun ExpandedLeading(d: IslandDemo, np: NowPlayingSource) = when (d) {
     IslandDemo.Recording -> Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(9.dp).clip(RoundedRectangle(4.5.dp)).background(Red))
-            BasicText("00:07", Modifier.padding(start = 6.dp), style = TextStyle(Red, 15.sp, FontWeight.Medium))
+            BasicText(clock(elapsed).padStart(5, '0'), Modifier.padding(start = 6.dp), style = TextStyle(Red, 15.sp, FontWeight.Medium))
         }
         BasicText("Screen Recording", Modifier.padding(top = 2.dp), style = TextStyle(White, 15.sp, FontWeight.Medium))
     }
