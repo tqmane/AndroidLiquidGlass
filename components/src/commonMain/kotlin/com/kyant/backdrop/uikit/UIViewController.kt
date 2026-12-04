@@ -377,7 +377,7 @@ internal fun BoxScope.UIModalHost(
                 showGrabber = modal.prefersGrabberVisible,
                 title = modal.title,
                 formSheetMaxHeight = modal.formSheetMaxHeight,
-                content = modal.content,
+                content = { CompositionLocalProvider(LocalUISheetScope provides this) { modal.content(this) } },
             )
         }
         is UIPresentedModal.AnchoredMenu -> {
