@@ -79,7 +79,7 @@ fun ButtonsContent() {
                 LiquidIconButton(GlassIcons.Plus, "Add", {}, backdrop, tint = GlassColors.Blue)
                 LiquidIconButton(GlassIcons.Play, "Play", {}, backdrop, size = 56f.dp, iconSize = 24f.dp, tint = Color(0xFFFF8D28))
             }
-            // GlassEffectContainer(spacing: 20) with 8 dp gaps: the circles bridge at rest and stick harder when held.
+            // GlassEffectContainer(spacing: 20) with 8 dp gaps: separate at rest; a held circle grows and sticks to its neighbour.
             LiquidGlassEffectContainer(backdrop) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LiquidIconButton(GlassIcons.Bookmark, "Bookmark", {}, backdrop, size = 56.dp, iconSize = 24.dp, iconColor = Color.Black)
