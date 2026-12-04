@@ -264,7 +264,7 @@ fun DynamicIslandContent() {
                 else -> LiquidDynamicIslandDefaults.IdleWidth - 12.dp
             },
             compactLeading = { if (d != null) CompactLeading(d, nowPlaying) },
-            compactTrailing = { if (d != null) CompactTrailing(d, seconds, elapsed, playing) },
+            compactTrailing = { if (d != null) CompactTrailing(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, seconds, elapsed, playing) },
             minimal = { Box(Modifier.size(17.dp).clip(RoundedRectangle(4.dp)).background(Brush.linearGradient(listOf(Pink, Color(0xFF5E5CE6))))) },
             // Long-pressing the two-activity island expands the attached one (the timer).
             expandedLeading = { if (d != null) ExpandedLeading(if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d, nowPlaying, elapsed) },
