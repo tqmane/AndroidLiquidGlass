@@ -332,7 +332,8 @@ fun BoxScope.LiquidDynamicIsland(
                 }
                 .size(d.Height)
                 .background(Color.Black)
-                .pointerInput(Unit) { detectTapGestures { currentMinimalClick() } },
+                .pointerInput(Unit) { detectTapGestures { currentMinimalClick() } }
+                .semantics { onClick { currentMinimalClick(); true } },
             contentAlignment = Alignment.Center,
             content = minimal
         )
