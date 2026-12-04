@@ -2,6 +2,7 @@ package com.kyant.backdrop.catalog.components
 
 import com.kyant.backdrop.catalog.utils.SystemBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -149,6 +150,10 @@ fun BoxScope.LiquidDynamicIsland(
             launch {
                 // A swipe-away first blurs the views out, then the pill shrinks back around the sensors.
                 if (!attached && from == DynamicIslandPresentation.Compact) delay(110)
+                // iOS 26.5 collapses an expanded activity almost back around the sensors, then the compact pill springs out again.
+                if (from == DynamicIslandPresentation.Expanded && presentation == DynamicIslandPresentation.Compact) {
+                    compact.animateTo(0.17f, tween(270, easing = FastOutSlowInEasing))
+                }
                 compact.animateTo(if (presentation == DynamicIslandPresentation.Compact || presentation == DynamicIslandPresentation.Expanded) 1f else 0f, spring(0.8f, 420f))
             }
             launch { expand.animateTo(if (presentation == DynamicIslandPresentation.Expanded) 1f else 0f, spring(0.82f, 380f)) }
@@ -252,12 +257,13 @@ fun BoxScope.LiquidDynamicIsland(
                 var total = 0f
                 detectHorizontalDragGestures(
                     onDragStart = { total = 0f },
-                    onDragEnd = {
-                        if (abs(total) > 24.dp.toPx() && currentPresentation == DynamicIslandPresentation.Compact) {
+                    onHorizontalDrag = { _, dx ->
+                        total += dx
+                        // iOS hides the activity mid-swipe, about 24dp in (total starts after the ~8dp touch slop).
+                        if (abs(total) > 16.dp.toPx() && currentPresentation == DynamicIslandPresentation.Compact) {
                             currentChange(DynamicIslandPresentation.Idle)
                         }
-                    },
-                    onHorizontalDrag = { _, dx -> total += dx }
+                    }
                 )
             }
     ) {
