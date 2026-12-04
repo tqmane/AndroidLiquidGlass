@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -292,7 +293,7 @@ private fun clock(s: Int) = "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
 @Composable
 private fun CompactLeading(d: IslandDemo, np: NowPlayingSource) = when (d) {
     // iOS 26.5 keeps the countdown's side wider than its glyph: about 32pt leading and 42pt trailing.
-    IslandDemo.Timer -> Box(Modifier.width(24.dp), contentAlignment = Alignment.CenterStart) { GlassIcon(GlassIcons.Clock, Orange, Modifier.size(17.dp)) }
+    IslandDemo.Timer -> Box(Modifier.widthIn(min = 24.dp), contentAlignment = Alignment.CenterStart) { GlassIcon(GlassIcons.Clock, Orange, Modifier.size(17.dp)) }
     IslandDemo.TwoActivities -> GlassIcon(GlassIcons.Clock, Orange, Modifier.size(18.dp))
     IslandDemo.Music -> Artwork(np.artwork, 17.dp, 4.dp)
     IslandDemo.Flashlight -> GlassIcon(FlashlightIcon, White, Modifier.size(18.dp))
@@ -304,7 +305,7 @@ private fun CompactLeading(d: IslandDemo, np: NowPlayingSource) = when (d) {
 
 @Composable
 private fun CompactTrailing(d: IslandDemo, seconds: Int, elapsed: Int, playing: Boolean) = when (d) {
-    IslandDemo.Timer -> Box(Modifier.width(34.dp), contentAlignment = Alignment.CenterEnd) { BasicText(clock(seconds), style = TextStyle(Orange, 13.sp, FontWeight.SemiBold)) }
+    IslandDemo.Timer -> Box(Modifier.widthIn(min = 34.dp), contentAlignment = Alignment.CenterEnd) { BasicText(clock(seconds), style = TextStyle(Orange, 13.sp, FontWeight.SemiBold), softWrap = false) }
     IslandDemo.Music -> Waveform(Pink, playing, Modifier.size(12.dp, 14.dp))
     IslandDemo.Flashlight -> Box(Modifier.size(8.dp).clip(RoundedRectangle(4.dp)).background(Yellow))
     IslandDemo.Delivery -> BasicText("8m", style = TextStyle(Teal, 13.sp, FontWeight.SemiBold))
