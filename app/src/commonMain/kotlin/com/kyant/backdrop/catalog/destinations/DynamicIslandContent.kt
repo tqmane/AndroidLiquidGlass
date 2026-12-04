@@ -238,7 +238,7 @@ fun DynamicIslandContent() {
             presentation = presentation,
             onPresentationChange = { presentation = if (it == DynamicIslandPresentation.Compact && d == IslandDemo.TwoActivities) DynamicIslandPresentation.Minimal else it },
             // Ring/Silent and charging alerts don't open an app when tapped, as on iOS.
-            onClick = { if (d != null && d != IslandDemo.Silent && d != IslandDemo.Charging) { launched = d; presentation = DynamicIslandPresentation.Idle } },
+            onClick = { if (d != null && d != IslandDemo.Silent && d != IslandDemo.Charging) { launched = if (d == IslandDemo.TwoActivities) IslandDemo.Timer else d; presentation = DynamicIslandPresentation.Idle } },
             // The detached circle is the music activity: it opens Music while the timer stays in the island.
             onMinimalClick = { launched = IslandDemo.Music; presentation = DynamicIslandPresentation.Compact },
             expandedHeight = when (d) {
