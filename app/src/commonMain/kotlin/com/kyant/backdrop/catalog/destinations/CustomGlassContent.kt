@@ -83,12 +83,13 @@ private fun CustomControls(padding: PaddingValues, dark: Boolean) {
     var slider by rememberSaveable { mutableFloatStateOf(0.65f) }
     var count by rememberSaveable { mutableIntStateOf(3) }
     var menuOpen by remember { mutableStateOf(false) }
+    var airPlay by remember { mutableStateOf(false) }
     BackHandler(video.fullscreen) { video.fullscreen = false }
 
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.matchParentSize().layerBackdrop(backdrop).background(page))
         if (video.fullscreen) {
-            LiquidVideoPlayer(video, Modifier.matchParentSize(), onClose = { video.fullscreen = false }, icons = PlayerIcons) {
+            LiquidVideoPlayer(video, Modifier.matchParentSize(), onClose = { video.fullscreen = false }, icons = PlayerIcons, onAirPlay = { airPlay = !airPlay }, airPlayActive = airPlay) {
                 Box(Modifier.fillMaxSize().background(frame))
             }
         } else {
@@ -114,6 +115,8 @@ private fun CustomControls(padding: PaddingValues, dark: Boolean) {
                     video,
                     Modifier.fillMaxWidth().height(200.dp).clip(RoundedRectangle(24.dp)),
                     icons = PlayerIcons,
+                    onAirPlay = { airPlay = !airPlay },
+                    airPlayActive = airPlay,
                 ) { Box(Modifier.fillMaxSize().background(frame)) }
             }
             LiquidMenu(

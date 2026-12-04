@@ -273,6 +273,8 @@ fun UITextField(
  * AVKit `AVPlayerViewController`: [content] is the video surface and [player] drives the iOS 26 Liquid Glass playback
  * controls drawn over it. [showsPlaybackControls] false leaves only the video; [allowsPictureInPicturePlayback] and
  * [showsFullscreenButton] false leave those buttons (and their accessibility nodes) out. [onDismiss] adds the close button.
+ * [onRoutePicker] shows the AirPlay button (`AVRoutePickerView`) and is called when it is pressed; [isExternalPlaybackActive]
+ * tints it with [routeActiveTintColor].
  */
 @Composable
 fun AVPlayerViewController(
@@ -283,6 +285,9 @@ fun AVPlayerViewController(
     showsFullscreenButton: Boolean = true,
     onDismiss: (() -> Unit)? = null,
     onControlsVisibleChange: (Boolean) -> Unit = {},
+    onRoutePicker: (() -> Unit)? = null,
+    isExternalPlaybackActive: Boolean = false,
+    routeActiveTintColor: Color = GlassColors.accent(),
     content: @Composable BoxScope.() -> Unit,
 ) {
     if (showsPlaybackControls) {
@@ -294,6 +299,9 @@ fun AVPlayerViewController(
             onControlsVisibleChange = onControlsVisibleChange,
             showsPictureInPicture = allowsPictureInPicturePlayback,
             showFullscreenButton = showsFullscreenButton,
+            onAirPlay = onRoutePicker,
+            airPlayActive = isExternalPlaybackActive,
+            airPlayActiveColor = routeActiveTintColor,
             frame = content,
         )
     } else {

@@ -82,7 +82,9 @@ controller.dismiss()
 
 ## Video
 
-`AVPlayerViewController(player = rememberVideoPlayerState(duration), showsPlaybackControls, allowsPictureInPicturePlayback, showsFullscreenButton, onDismiss) { VideoSurface() }`. The controls only change `VideoPlayerState`; connect it to your real player (ExoPlayer, AVPlayer) both ways.
+`AVPlayerViewController(player = rememberVideoPlayerState(duration), showsPlaybackControls, allowsPictureInPicturePlayback, showsFullscreenButton, onDismiss, onRoutePicker, isExternalPlaybackActive) { VideoSurface() }`. The controls only change `VideoPlayerState`; connect it to your real player (ExoPlayer, AVPlayer) both ways.
+
+The AirPlay button appears only when you pass `onRoutePicker` (`onAirPlay` on `LiquidVideoPlayer`). Open your route or Google Cast device picker there, and set `isExternalPlaybackActive` (`airPlayActive`) while casting to tint the icon with the accent color (`routeActiveTintColor` / `airPlayActiveColor`).
 
 ## Not UIKit
 
