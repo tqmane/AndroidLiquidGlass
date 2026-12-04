@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.AttributeSet
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -53,6 +54,9 @@ class UIVisualEffectAndroidView @JvmOverloads constructor(
  *     setOnClickListener { ... }
  * }
  * ```
+ *
+ * A [menu] needs a modal host in the same composition: put a Compose `UIButton(menu = ...)` inside
+ * [UIGlassSceneAndroidView] instead. On this standalone view the menu is not presented.
  */
 class UIButtonAndroidView @JvmOverloads constructor(
     context: Context,
@@ -65,6 +69,7 @@ class UIButtonAndroidView @JvmOverloads constructor(
     var showsMenuAsPrimaryAction: Boolean by mutableStateOf(false)
     var backdrop: Backdrop by mutableStateOf(emptyBackdrop())
     var buttonEnabled: Boolean by mutableStateOf(true)
+    private val viewController = UIViewController()
     private var clickAction: () -> Unit = {}
 
     override fun setEnabled(enabled: Boolean) {
@@ -83,14 +88,16 @@ class UIButtonAndroidView @JvmOverloads constructor(
 
     @Composable
     override fun Content() {
-        UIButton(
-            configuration = configuration,
-            onClick = clickAction,
-            enabled = buttonEnabled,
-            menu = menu,
-            showsMenuAsPrimaryAction = showsMenuAsPrimaryAction,
-            backdrop = backdrop,
-        )
+        CompositionLocalProvider(LocalUIViewController provides viewController) {
+            UIButton(
+                configuration = configuration,
+                onClick = clickAction,
+                enabled = buttonEnabled,
+                menu = menu,
+                showsMenuAsPrimaryAction = showsMenuAsPrimaryAction,
+                backdrop = backdrop,
+            )
+        }
     }
 }
 

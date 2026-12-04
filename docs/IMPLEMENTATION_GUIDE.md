@@ -66,7 +66,7 @@ To avoid threading `backdrop: Backdrop` through every control, boolean state var
 
 | UIKit API | Equivalent / Role |
 | --- | --- |
-| `UIGlassScene` / `UIGlassHost` / `UINavigationScaffold` | Records the background or scrolling page into `LocalGlassBackdrop` automatically and mounts a `UIViewController` modal host. |
+| `UIGlassScene` / `UIGlassHost` / `UINavigationScaffold` | Records the background and scrolling page for bars and modals and mounts a `UIViewController` modal host. Glass controls inside the page sample `background` only: a control must never sample the layer it is drawn into (Android's RenderThread crashes on the cycle). |
 | `UIVisualEffectView(effect, cornerConfiguration)` | Renders `UIGlassEffect` (`.regular()`, `.clear()`, `.prominent()`, `Style.Identity`), `UIGlassContainerEffect(spacing)`, or `UIBlurEffect`. Automatically exports child backdrops and concentric corner radii (`UICornerConfiguration.containerConcentric()`). |
 | `UIButton` + `UIButtonConfiguration` | `.glass()`, `.clearGlass()`, `.prominentGlass()`, `.prominentClearGlass()`, `.plain()`, `.gray()`, `.tinted()`, `.filled()`, `.bordered()`, `.borderedProminent()`, plus direct `menu = UIMenu(...)` attachment. |
 | `UIViewController` (`LocalUIViewController.current`) | Imperative `present(UIAlertController)`, `presentSheet { ... }`, `presentMenu(...)`, `presentPopover { ... }`, and `dismiss()`. Nested controls inside presented sheets/popovers automatically inherit the panel's own `LocalGlassBackdrop`. |
