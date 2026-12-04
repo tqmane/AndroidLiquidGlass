@@ -8,6 +8,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -96,7 +97,7 @@ object LiquidDynamicIslandDefaults {
 
 /**
  * iOS 26 Dynamic Island: a black pill around the sensors that morphs between [DynamicIslandPresentation]s with the
- * system's spring. Tap calls [onClick] ([onMinimalClick] on the detached circle, when given); long-press expands; a horizontal swipe on a compact activity hides it
+ * system's spring. Tap calls [onClick] ([onMinimalClick] on the detached circle, when given); long-press expands; a horizontal swipe on a compact activity hides it, a swipe up on the expanded card collapses it
  * ([DynamicIslandPresentation.Idle]; iOS keeps the activity running); tapping outside an expanded island collapses it
  * (place it in a full-screen [BoxScope] for that).
  *
@@ -262,6 +263,19 @@ fun BoxScope.LiquidDynamicIsland(
                         // iOS hides the activity mid-swipe, about 24dp in (total starts after the ~8dp touch slop).
                         if (abs(total) > 16.dp.toPx() && currentPresentation == DynamicIslandPresentation.Compact) {
                             currentChange(DynamicIslandPresentation.Idle)
+                        }
+                    }
+                )
+            }
+            .pointerInput(Unit) {
+                var total = 0f
+                // iOS 26.5: swiping up on the expanded card collapses it mid-swipe; swiping down on a compact activity does nothing.
+                detectVerticalDragGestures(
+                    onDragStart = { total = 0f },
+                    onVerticalDrag = { _, dy ->
+                        total += dy
+                        if (total < -16.dp.toPx() && currentPresentation == DynamicIslandPresentation.Expanded) {
+                            currentChange(DynamicIslandPresentation.Compact)
                         }
                     }
                 )
