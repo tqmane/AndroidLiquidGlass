@@ -267,9 +267,11 @@ fun BoxScope.LiquidDynamicIsland(
                     }
                 )
             }
-            .pointerInput(Unit) {
-                var total = 0f
+            .pointerInput(presentation == DynamicIslandPresentation.Expanded) {
                 // iOS 26.5: swiping up on the expanded card collapses it mid-swipe; swiping down on a compact activity does nothing.
+                // Only listen while expanded so a diagonal swipe on a compact activity still reaches the horizontal hide.
+                if (currentPresentation != DynamicIslandPresentation.Expanded) return@pointerInput
+                var total = 0f
                 detectVerticalDragGestures(
                     onDragStart = { total = 0f },
                     onVerticalDrag = { _, dy ->
