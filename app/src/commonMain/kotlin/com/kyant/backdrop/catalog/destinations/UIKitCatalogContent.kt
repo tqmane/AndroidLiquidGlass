@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -38,6 +39,8 @@ import com.kyant.backdrop.catalog.components.GlassIcons
 import com.kyant.backdrop.catalog.components.LiquidSheetHeader
 import com.kyant.backdrop.catalog.components.SheetDetent
 import com.kyant.backdrop.catalog.components.isGlassDark
+import com.kyant.backdrop.catalog.components.rememberVideoPlayerState
+import com.kyant.backdrop.uikit.AVPlayerViewController
 import com.kyant.backdrop.uikit.UIAlertAction
 import com.kyant.backdrop.uikit.UIAlertController
 import com.kyant.backdrop.uikit.UIBarButtonItem
@@ -56,6 +59,10 @@ import com.kyant.backdrop.uikit.UISegmentedControl
 import com.kyant.backdrop.uikit.UISlider
 import com.kyant.backdrop.uikit.UIStepper
 import com.kyant.backdrop.uikit.UISwitch
+import com.kyant.backdrop.uikit.UIReturnKeyType
+import com.kyant.backdrop.uikit.UITableView
+import com.kyant.backdrop.uikit.UITableViewCellAccessoryType
+import com.kyant.backdrop.uikit.UITextField
 import com.kyant.backdrop.uikit.UIVisualEffectView
 import com.kyant.backdrop.uikit.uiAlertController
 import com.kyant.backdrop.uikit.uiContextMenuInteraction
@@ -74,6 +81,12 @@ fun UIKitCatalogContent() {
     var searchQuery by remember { mutableStateOf("") }
     var currentPage by remember { mutableIntStateOf(1) }
     var statusBanner by remember { mutableStateOf("Ready — zero manual Backdrop parameters") }
+    var notificationsOn by remember { mutableStateOf(true) }
+    var showPreviews by remember { mutableStateOf(true) }
+    var userName by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val player = rememberVideoPlayerState()
 
     val sortOptions = listOf("Recent", "Favorites", "Shared")
 
@@ -102,6 +115,14 @@ fun UIKitCatalogContent() {
                     quantity = 3
                     statusBanner = "Reset all controls"
                 }
+            }
+        }
+    }
+
+    val sortMenu = remember(sortIndex) {
+        UIMenu.build {
+            sortOptions.forEachIndexed { idx, label ->
+                action(title = label, checked = sortIndex == idx) { sortIndex = idx }
             }
         }
     }
@@ -402,6 +423,36 @@ fun UIKitCatalogContent() {
                             cardPreview()
                         }
                     }
+                }
+
+                UITableView {
+                    section(header = "UITableView", footer = "Cells, accessories, pop-up menus and text fields, with separators placed for you.") {
+                        cell("Settings", secondaryText = "General", image = GlassIcons.Gear, accessoryType = UITableViewCellAccessoryType.DisclosureIndicator) {
+                            statusBanner = "Selected Settings"
+                        }
+                        cell("Notifications", image = GlassIcons.Airplane, accessoryView = {
+                            UISwitch(isOn = notificationsOn, onValueChange = { notificationsOn = it })
+                        })
+                        menu("Sort By", selection = sortOptions[sortIndex], menu = sortMenu)
+                        cell(
+                            "Show Previews",
+                            accessoryType = if (showPreviews) UITableViewCellAccessoryType.Checkmark else UITableViewCellAccessoryType.None,
+                        ) { showPreviews = !showPreviews }
+                    }
+                    section(header = "UITextField") {
+                        textField(userName, { userName = it }, "Name")
+                        textField(password, { password = it }, "Password", isSecureTextEntry = true, returnKeyType = UIReturnKeyType.Done)
+                    }
+                }
+
+                UITextField(note, { note = it }, "UITextField (.roundedRect)")
+
+                AVPlayerViewController(
+                    player = player,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedRectangle(20.dp)),
+                    showsFullscreenButton = false,
+                ) {
+                    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF0A84FF), Color(0xFF1C1C1E), Color(0xFFFF375F)))))
                 }
             }
         }

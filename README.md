@@ -93,6 +93,8 @@ fun LibraryScreen() {
 }
 ```
 
+Every catalog component has a UIKit-style entry point: `UIButton`, `UISwitch`, `UISlider`, `UISegmentedControl`, `UIStepper`, `UIPageControl`, `UIProgressView`, `UIActivityIndicatorView`, `UICircularGauge`, `UISearchBar`, `UITextField`, `UITableView` (`.insetGrouped` sections with cells, accessories, pop-up menus and text fields), `UIVisualEffectView`, `UINavigationBar` / `UIToolbar` / `UINavigationScaffold`, `UITabBar` / `UITabBarController`, `UISplitViewController`, `AVPlayerViewController`, and `viewController.present(...)` / `presentSheet` / `presentMenu` / `presentPopover` / `Modifier.uiContextMenuInteraction`. The Dynamic Island has no UIKit counterpart (it is ActivityKit on iOS) and stays `LiquidDynamicIsland`.
+
 Android XML / imperative `ViewGroup` apps can also mount `UIGlassSceneAndroidView`, `UIVisualEffectAndroidView`, and `UIButtonAndroidView` directly via `addView(...)`.
 
 ## Components
