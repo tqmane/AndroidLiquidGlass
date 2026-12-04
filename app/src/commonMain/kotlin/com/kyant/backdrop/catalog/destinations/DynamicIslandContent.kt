@@ -123,7 +123,18 @@ fun DynamicIslandContent() {
     var seconds by remember { mutableIntStateOf(5 * 60) }
     // Any NowPlayingSource works here; on Android an app passes rememberMediaControllerNowPlaying(controller) to show the
     // playing track's title, artist and cover art.
-    val nowPlaying = remember { MutableNowPlayingSource("Coastal Lines", "Reference Audio", isPlaying = true, durationMillis = 214_000L) }
+    var track by remember { mutableIntStateOf(0) }
+    val nowPlaying = remember {
+        MutableNowPlayingSource(
+            DemoTracks[0], "Reference Audio", isPlaying = true, durationMillis = 214_000L,
+            onNext = { track = (track + 1) % DemoTracks.size },
+            onPrevious = { track = (track + DemoTracks.size - 1) % DemoTracks.size },
+        )
+    }
+    LaunchedEffect(track) {
+        nowPlaying.title = DemoTracks[track]
+        nowPlaying.seekTo(0L)
+    }
     val playing = nowPlaying.isPlaying
     val flashlight = rememberCatalogFlashlight()
     // Tapping a compact activity opens its app: the window grows out of the island (iOS 26.5 tap-to-open capture).
@@ -264,6 +275,8 @@ fun DynamicIslandContent() {
         }
     }
 }
+
+private val DemoTracks = listOf("Coastal Lines", "Night Ferry", "Paper Lanterns")
 
 private fun clock(s: Int) = "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
 
