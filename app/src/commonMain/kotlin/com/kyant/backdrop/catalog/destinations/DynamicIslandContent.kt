@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.catalog.components.DynamicIslandPresentation
@@ -321,7 +322,7 @@ private fun ExpandedLeading(d: IslandDemo, np: NowPlayingSource, elapsed: Int) =
         }
         Column(Modifier.padding(start = 10.dp)) {
             BasicText("mobile", style = TextStyle(Gray, 14.sp))
-            BasicText("Aiko Tanaka", style = TextStyle(White, 19.sp, FontWeight.Medium))
+            BasicText("Aiko Tanaka", style = TextStyle(White, 19.sp, FontWeight.Medium), overflow = TextOverflow.Ellipsis, maxLines = 1)
         }
     }
     IslandDemo.Recording -> Column {
