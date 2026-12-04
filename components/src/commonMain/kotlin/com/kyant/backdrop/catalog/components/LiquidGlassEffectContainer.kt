@@ -46,9 +46,9 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * SwiftUI `GlassEffectContainer(spacing:)`: glass members closer than [spacing] are joined by a liquid
- * neck that thickens as they approach, so a circle that grows while held (search circle, × beside the
- * search field) visibly sticks to its neighbour, and members placed within [spacing] bridge at rest.
+ * SwiftUI `GlassEffectContainer(spacing:)`: while a member is held and grown, it is joined to neighbours
+ * closer than [spacing] by a liquid neck that thickens as they approach, so a held circle (search circle,
+ * × beside the search field) visibly sticks to its neighbour. At rest the members stay separate, as on iOS.
  *
  * [LiquidGlassContainer] / [LiquidIconButton] join automatically; mark any other capsule glass surface
  * (a tab bar, a search field) with [liquidGlassEffectMember]. Members must use the same [backdrop].
@@ -74,8 +74,6 @@ fun LiquidGlassEffectContainer(
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = {
-                        // A held member's rim glows wider, so the band over it widens with the glow.
-                        val glow = group.members.values.maxOfOrNull { it.glow() } ?: 0f
                         group.bridgeShape(density, with(density) { spacing.toPx() }, with(density) { 1.5.dp.toPx() })
                     },
                     effects = {
@@ -132,10 +130,15 @@ internal class LiquidGlassGroup {
     val members = mutableStateMapOf<Any, GroupMember>()
 
     fun bridgeShape(density: Density, spacing: Float, rimInset: Float): Shape {
-        val rects = members.values.map { with(it) { density.transform(rect) } }.sortedBy { it.left }
+        val held = members.values
+            .map { with(it) { density.transform(rect) } to it.glow().coerceIn(0f, 1f) }
+            .sortedBy { it.first.left }
+        val rects = held.map { it.first }
         val neck = Path()
         for (i in rects.indices) for (j in i + 1 until rects.size) {
-            addBridge(neck, rects[i], rects[j], spacing)
+            // Members only join while one of them is held, and the neck fades with the press.
+            val strength = max(held[i].second, held[j].second)
+            if (strength > 0f) addBridge(neck, rects[i], rects[j], spacing, strength)
         }
         // Where a held member has grown into its neighbour, the lens they share is covered too, so neither
         // member's rim shows inside the other as a short arc: on iOS only the joined outline has a rim.
@@ -166,13 +169,13 @@ internal class LiquidGlassGroup {
 /**
  * Adds a metaball neck between the facing end caps of two horizontally adjacent capsules [a] (left) and
  * [b] (right). The neck leaves each cap along its tangent, so the outline stays smooth (no horns), and
- * its spread grows with proximity: zero at [spacing], a full liquid waist once the caps touch.
+ * its spread grows with proximity: zero at [spacing], a full liquid waist once the caps touch, scaled by [strength].
  */
-private fun addBridge(path: Path, a: Rect, b: Rect, spacing: Float) {
+private fun addBridge(path: Path, a: Rect, b: Rect, spacing: Float, strength: Float) {
     val gap = b.left - a.right
     if (spacing <= 0f || gap >= spacing) return
     if (min(a.bottom, b.bottom) - max(a.top, b.top) < min(a.height, b.height) * 0.5f) return
-    val t = ((spacing - gap) / spacing).coerceIn(0f, 1f)
+    val t = ((spacing - gap) / spacing).coerceIn(0f, 1f) * strength
     val r1 = a.height / 2f
     val r2 = b.height / 2f
     val c1 = Offset(a.right - r1, a.center.y)
