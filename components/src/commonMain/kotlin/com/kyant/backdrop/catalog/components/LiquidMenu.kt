@@ -131,6 +131,10 @@ enum class CheckmarkPlacement {
 private fun List<MenuEntry>.hasGutter(placement: CheckmarkPlacement) =
     placement == CheckmarkPlacement.Gutter && any { it is MenuEntry.Action && it.checked }
 
+/** A gutter panel with no row icons puts labels right after the checkmark column, like an iOS 26 Picker menu. */
+private fun List<MenuEntry>.hasIconColumn(placement: CheckmarkPlacement) =
+    !hasGutter(placement) || any { (it is MenuEntry.Action && it.icon != null) || (it is MenuEntry.Submenu && it.icon != null) }
+
 /** How a [MenuEntry.Submenu] opens. */
 enum class SubmenuPresentation {
     /**
@@ -384,6 +388,7 @@ internal fun StackedMenuContent(
                             color = GlassColors.label(),
                             bold = true,
                             gutter = sub.entries.hasGutter(checkmarkPlacement),
+                            iconColumn = sub.icon != null || sub.entries.hasIconColumn(checkmarkPlacement),
                             onClick = { submenus.closeFrom(level) }
                         )
                         MenuDivider()
@@ -600,6 +605,7 @@ internal fun MenuEntries(
     highlightedSubmenu: MenuEntry.Submenu? = null,
 ) {
     val gutter = entries.hasGutter(checkmarkPlacement)
+    val iconColumn = entries.hasIconColumn(checkmarkPlacement)
     entries.forEachIndexed { index, entry ->
         when (entry) {
             is MenuEntry.Action -> MenuRow(
@@ -614,6 +620,7 @@ internal fun MenuEntries(
                 iconColor = entry.iconTint?.let { if (entry.enabled) it else it.copy(alpha = it.alpha * 0.3f) },
                 enabled = entry.enabled,
                 gutter = gutter,
+                iconColumn = iconColumn,
                 gutterIcon = if (gutter && entry.checked) icons.check else null,
                 checked = entry.checked,
                 onClick = {
@@ -630,6 +637,7 @@ internal fun MenuEntries(
                 color = GlassColors.label(),
                 iconColor = entry.iconTint,
                 gutter = gutter,
+                iconColumn = iconColumn,
                 highlighted = entry.title == highlightedSubmenu?.title,
                 modifier = submenuRowModifier(entry),
                 onClick = { onOpenSubmenu(entry) }
@@ -679,6 +687,7 @@ private fun MenuRow(
     enabled: Boolean = true,
     bold: Boolean = false,
     gutter: Boolean = false,
+    iconColumn: Boolean = true,
     gutterIcon: ImageVector? = null,
     checked: Boolean = false,
     highlighted: Boolean = false,
@@ -706,7 +715,7 @@ private fun MenuRow(
         if (icon != null) {
             GlassIcon(icon, iconColor ?: color, Modifier.size(19.dp))
             Spacer(Modifier.width(12.dp))
-        } else {
+        } else if (iconColumn) {
             Spacer(Modifier.width(31.dp))
         }
         Column(Modifier.weight(1f)) {
