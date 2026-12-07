@@ -51,6 +51,8 @@ fun MenuContent() {
         var source by remember { mutableStateOf("Library") }
         var field by remember { mutableStateOf("Title") }
         var order by remember { mutableStateOf("Date Added") }
+        var pickerMenu by remember { mutableStateOf(false) }
+        var picked by remember { mutableStateOf("Liquid Glass") }
         val teal = if (isGlassDark()) Color(0xFF40C8E0) else Color(0xFF30B0C7)
         val contextState = rememberLiquidContextMenuState()
         val rows = listOf("Movies" to GlassIcons.Folder, "Trip to Kyoto.mp4" to GlassIcons.Film)
@@ -89,6 +91,10 @@ fun MenuContent() {
             MenuEntry.Action("Date Added", GlassIcons.Clock, checked = order == "Date Added") { order = "Date Added" },
             MenuEntry.Action("Name", GlassIcons.Book, checked = order == "Name") { order = "Name" },
         )
+        // An icon-less Picker menu: the label follows the checkmark column directly.
+        val pickerEntries = listOf("Liquid Glass", "Miuix", "Material 3 Expressive").map {
+            MenuEntry.Action(it, checked = picked == it) { picked = it }
+        }
         // The iMonos home overflow menu: on a phone "Change Layout" stacks under its parent, on a tablet it cascades.
         val layoutEntries = listOf(
             MenuEntry.Section("Actions"),
@@ -119,6 +125,7 @@ fun MenuContent() {
                 LiquidIconButton(GlassIcons.Star, "Popover", { popover = true }, backdrop)
                 LiquidIconButton(GlassIcons.Search, "Search options", { searchMenu = true }, backdrop)
                 LiquidIconButton(GlassIcons.Grid, "Layout", { layoutMenu = true }, backdrop)
+                LiquidIconButton(GlassIcons.ChevronUpDown, "Theme", { pickerMenu = true }, backdrop)
                 LiquidIconButton(GlassIcons.Ellipsis, "More", { menu = true }, backdrop)
             }
             Spacer(Modifier.height(16.dp))
@@ -163,6 +170,11 @@ fun MenuContent() {
         LiquidMenu(
             searchMenu, { searchMenu = false }, overlayBackdrop, searchEntries, Alignment.TopCenter,
             Modifier.systemBarsPadding(), offset = DpOffset(0.dp, 16.dp), transformOrigin = TransformOrigin(0.5f, 0f),
+            checkmarkPlacement = CheckmarkPlacement.Gutter
+        )
+        LiquidMenu(
+            pickerMenu, { pickerMenu = false }, overlayBackdrop, pickerEntries, Alignment.TopCenter,
+            Modifier.systemBarsPadding(), offset = DpOffset(0.dp, 68.dp), transformOrigin = TransformOrigin(0.5f, 0f),
             checkmarkPlacement = CheckmarkPlacement.Gutter
         )
         LiquidPopover(
