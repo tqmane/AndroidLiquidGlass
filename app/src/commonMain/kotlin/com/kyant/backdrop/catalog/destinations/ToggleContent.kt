@@ -39,7 +39,8 @@ fun ToggleContent() {
                 selected = { selected },
                 onSelect = { selected = it },
                 backdrop = backdrop,
-                modifier = Modifier.padding(horizontal = 32f.dp)
+                modifier = Modifier.padding(horizontal = 32f.dp),
+                thumbColor = if (selected) Color.Black else Color.White,
             )
 
             Box(
@@ -53,7 +54,8 @@ fun ToggleContent() {
                     selected = { selected },
                     onSelect = { selected = it },
                     backdrop = rememberCanvasBackdrop { drawRect(backgroundColor) },
-                    modifier = Modifier.padding(horizontal = 32f.dp)
+                    modifier = Modifier.padding(horizontal = 32f.dp),
+                    thumbColor = if (selected) Color.Black else Color.White,
                 )
             }
         }
