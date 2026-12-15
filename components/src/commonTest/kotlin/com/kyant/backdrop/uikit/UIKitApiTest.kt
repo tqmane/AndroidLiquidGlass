@@ -9,9 +9,9 @@ import com.kyant.backdrop.catalog.components.GlassIcons
 import com.kyant.backdrop.catalog.components.MenuEntry
 import com.kyant.backdrop.catalog.components.SegmentSizing
 import com.kyant.backdrop.catalog.components.apportionSegmentWidths
+import com.kyant.backdrop.catalog.components.interpolatedSegmentWidth
 import com.kyant.backdrop.catalog.components.nearestEnabledSegmentIndex
 import com.kyant.backdrop.catalog.components.segmentCenterFractions
-import com.kyant.backdrop.catalog.components.segmentIndexAtPosition
 import com.kyant.backdrop.catalog.components.splitScrollableAndFooterActions
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -85,7 +85,7 @@ class UIKitApiTest {
         val controller = UIAlertController(
             title = "Select Resolution",
             message = "Applies to this download only",
-            preferredStyle = UIAlertController.Style.BottomSheet,
+            preferredStyle = UIAlertController.Style.ActionSheet,
         )
         controller.setActions(
             listOf(
@@ -127,18 +127,15 @@ class UIKitApiTest {
     }
 
     @Test
-    fun segmentedControlHitTestingMapsLtrAndRtlPositionsAccurately() {
-        val widths = apportionSegmentWidths(200f, listOf(60f, 140f), SegmentSizing.ByContent)
-        assertEquals(listOf(60f, 140f), widths)
-        assertEquals(0, segmentIndexAtPosition(30f, widths, isLtr = true))
-        assertEquals(1, segmentIndexAtPosition(150f, widths, isLtr = true))
-        // In RTL, segment 0 sits on the right (140..200) and segment 1 sits on the left (0..140).
-        assertEquals(0, segmentIndexAtPosition(175f, widths, isLtr = false))
-        assertEquals(1, segmentIndexAtPosition(40f, widths, isLtr = false))
-
+    fun segmentedControlBoundsAndWidthInterpolationKeepThumbInsideTrack() {
+        val widths = apportionSegmentWidths(300f, listOf(60f, 90f, 150f), SegmentSizing.ByContent)
+        assertEquals(listOf(60f, 90f, 150f), widths)
         val centers = segmentCenterFractions(widths)
-        assertEquals(1, nearestEnabledSegmentIndex(0.8f, centers, listOf(true, true)))
-        assertEquals(0, nearestEnabledSegmentIndex(0.8f, centers, listOf(true, false)))
+        assertEquals(0.1f, centers.first(), 0.0001f)
+        assertEquals(0.75f, centers.last(), 0.0001f)
+        assertEquals(60f, interpolatedSegmentWidth(centers.first(), centers, widths, 100f), 0.001f)
+        assertEquals(150f, interpolatedSegmentWidth(centers.last(), centers, widths, 100f), 0.001f)
+        assertEquals(1, nearestEnabledSegmentIndex(0.8f, centers, listOf(true, true, false)))
     }
 
     @Test

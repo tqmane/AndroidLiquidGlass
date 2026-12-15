@@ -269,8 +269,8 @@ class UITextFieldConfiguration(
 }
 
 /**
- * UIKit `UIAlertController`: configure an `.Alert`, `.ActionSheet`, or `.BottomSheet` with `addAction` and
- * `addTextField`, then present it imperatively via `viewController.present(alert)`.
+ * UIKit `UIAlertController`: configure an `.Alert` or `.ActionSheet` with `addAction` and `addTextField`,
+ * then present it imperatively via `viewController.present(alert)`.
  */
 @Stable
 class UIAlertController(
@@ -281,7 +281,6 @@ class UIAlertController(
     enum class Style {
         Alert,
         ActionSheet,
-        BottomSheet,
     }
 
     var title: String? by mutableStateOf(title)

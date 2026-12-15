@@ -1,14 +1,14 @@
 package com.kyant.backdrop.internal
 
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 
-@Immutable
-internal class ShapeProvider(val shapeBlock: () -> Shape) {
+@Stable
+internal class ShapeProvider(var shapeBlock: () -> Shape) {
 
     private var _shape: Shape? = null
     private var _outline: Outline? = null

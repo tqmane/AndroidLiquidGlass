@@ -137,7 +137,9 @@ internal fun splitScrollableAndFooterActions(actions: List<AlertAction>): Pair<L
 /**
  * iOS 26 `UIAlertController` (`.alert`): a Liquid Glass card with capsule action buttons;
  * two actions sit side by side, more stack vertically. [textFields] adds input fields under the message;
- * the first one is focused on presentation and the card stays centered above the keyboard.
+ * the first field takes focus when the alert appears.
+ *
+ * Place it last inside a full-size [BoxScope] that also contains the content [backdrop] records.
  */
 @Composable
 fun BoxScope.LiquidAlert(
@@ -188,7 +190,7 @@ fun BoxScope.LiquidAlert(
             Column(
                 modifier
                     .align(Alignment.Center)
-                    .padding(horizontal = 28.dp)
+                    .padding(horizontal = 36.dp)
                     .widthIn(max = 320.dp)
                     .fillMaxWidth()
                     .heightIn(max = maxCardHeight)
@@ -223,7 +225,7 @@ fun BoxScope.LiquidAlert(
                                     start = 8.dp,
                                     end = 8.dp,
                                     top = 6.dp,
-                                    bottom = if (content != null || textFields.isNotEmpty() || scrollableActions.isNotEmpty() || footerActions.isNotEmpty()) 16.dp else 4.dp,
+                                    bottom = if (content != null || textFields.isNotEmpty() || scrollableActions.isNotEmpty() || footerActions.isNotEmpty()) 18.dp else 4.dp,
                                 )
                             ) {
                                 if (title.isNotEmpty()) {
@@ -255,7 +257,7 @@ fun BoxScope.LiquidAlert(
                         if (textFields.isNotEmpty()) {
                             AlertTextFields(textFields, visible)
                             if (scrollableActions.isNotEmpty() || footerActions.isNotEmpty()) {
-                                Spacer(Modifier.height(16.dp))
+                                Spacer(Modifier.height(20.dp))
                             }
                         }
                         if (scrollableActions.isNotEmpty()) {
@@ -286,57 +288,49 @@ fun BoxScope.LiquidAlert(
 
 @Composable
 private fun AlertTextFields(fields: List<AlertTextField>, visible: Boolean) {
-    // One requester per field: Next hands focus straight to the next field, so the IME stays up and only
-    // restarts its input. moveFocus(Down) searched the layout and dropped the keyboard on the way.
-    val requesters = remember(fields.size) { List(fields.size) { FocusRequester() } }
+    val first = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(visible) { if (visible) requesters.firstOrNull()?.requestFocus() else focusManager.clearFocus() }
-    // iOS 26: one field is a capsule; several share one rounded group split by inset separators.
-    Column(
-        Modifier.fillMaxWidth()
-            .clip(if (fields.size == 1) Capsule() else RoundedRectangle(20.dp))
-            .background(GlassColors.fill())
-    ) {
+    LaunchedEffect(visible) {
+        if (visible) first.requestFocus() else focusManager.clearFocus()
+    }
+    val isLight = !isGlassDark()
+    val fill = if (isLight) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.1f)
+    val style = TextStyle(GlassColors.label(), 16.sp)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         fields.forEachIndexed { i, field ->
-            val last = i == fields.lastIndex
-            if (i > 0) {
-                Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(0.5.dp).background(GlassColors.separator()))
-            }
             BasicTextField(
-                field.value,
-                field.onValueChange,
-                Modifier.fillMaxWidth().focusRequester(requesters[i]),
+                value = field.value,
+                onValueChange = field.onValueChange,
+                modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier)
+                    .fillMaxWidth()
+                    .clip(Capsule())
+                    .background(fill)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 singleLine = true,
-                textStyle = TextStyle(GlassColors.label(), 17.sp),
+                textStyle = style,
                 cursorBrush = SolidColor(GlassColors.accent()),
                 visualTransformation = if (field.secure) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = field.keyboardType,
-                    imeAction = if (last) ImeAction.Done else ImeAction.Next
+                    imeAction = if (i < fields.lastIndex) ImeAction.Next else ImeAction.Done,
                 ),
-                keyboardActions = KeyboardActions(
-                    onNext = { requesters.getOrNull(i + 1)?.requestFocus() },
-                    onDone = { focusManager.clearFocus() },
-                ),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                 decorationBox = { inner ->
-                    Box(
-                        Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        if (field.value.isEmpty()) {
-                            BasicText(field.placeholder, style = TextStyle(GlassColors.secondaryLabel(), 17.sp), maxLines = 1)
+                    Box {
+                        if (field.value.isEmpty() && field.placeholder.isNotEmpty()) {
+                            BasicText(field.placeholder, style = style.copy(color = GlassColors.secondaryLabel()))
                         }
                         inner()
                     }
-                }
+                },
             )
         }
     }
 }
 
 /**
- * iOS 26 action sheet (`UIAlertController` `.actionSheet` / `confirmationDialog`): a centered or anchored
- * glass dialog card with a header, scrollable capsule actions and pinned completion/cancel actions.
+ * iOS 26 action sheet (`UIAlertController` `.actionSheet` / `confirmationDialog`): a glass panel
+ * floating with a header, stacked actions and completion/cancel buttons.
  */
 @Composable
 fun BoxScope.LiquidActionSheet(
@@ -356,13 +350,16 @@ fun BoxScope.LiquidActionSheet(
     var origin by remember { mutableStateOf(Offset.Zero) }
     var cardSize by remember { mutableStateOf(IntSize.Zero) }
     BoxWithConstraints(
-        Modifier.matchParentSize().zIndex(1f).onGloballyPositioned { origin = it.positionInRoot() }
+        Modifier
+            .matchParentSize()
+            .zIndex(1f)
+            .onGloballyPositioned { origin = it.positionInRoot() }
     ) {
         val regular = maxWidth >= 600.dp
-        // iOS 26 grows an iPad popover dialog out of its source evenly over ~0.25 s, without overshoot.
         val progress = rememberPresentation(
             visible,
-            if (regular && anchorBounds != null) spring(1f, 220f) else spring(0.78f, 380f)
+            // iOS 26 springs an action sheet in slightly faster than a centered alert and settles smoothly without a bounce.
+            enter = if (regular) spring(0.8f, 380f) else spring(1f, 320f),
         ) ?: return@BoxWithConstraints
         val p = progress.value
         val density = LocalDensity.current
@@ -401,11 +398,10 @@ fun BoxScope.LiquidActionSheet(
             Box(
                 Modifier
                     .offset {
-                        val w = ActionSheetArrow.width.roundToPx()
-                        val h = ActionSheetArrow.height.roundToPx()
+                        val aw = ActionSheetArrow.width.roundToPx()
                         IntOffset(
-                            (anchor.center.x - w / 2f).roundToInt(),
-                            (if (above) anchor.top - gap else anchor.bottom + gap - h).roundToInt()
+                            (anchor.center.x.roundToInt() - aw / 2).coerceIn(cardX.roundToInt() + aw, cardX.roundToInt() + cardSize.width - aw * 2),
+                            if (above) cardY.roundToInt() + cardSize.height else cardY.roundToInt() - ActionSheetArrow.height.roundToPx(),
                         )
                     }
                     .size(ActionSheetArrow)
@@ -419,7 +415,6 @@ fun BoxScope.LiquidActionSheet(
         }
 
         val visibleActions = remember(actions, regular, anchorBounds) {
-            // Only drop Cancel on anchored iPad popovers where tapping outside dismisses; centered dialogs keep Cancel.
             actions.filter { !(regular && anchorBounds != null && it.style == AlertActionStyle.Cancel) }
         }
         val (scrollableActions, footerActions) = remember(visibleActions) {
@@ -441,7 +436,7 @@ fun BoxScope.LiquidActionSheet(
                                 top = with(density) { minTopPx.toDp() },
                                 bottom = with(density) { (safeBottomPx + margin).toDp() },
                             )
-                        // iOS 26 iPhone: centered floating glass card within safe drawing bounds.
+                        // iOS 26 iPhone: the action sheet is a centered card, not docked to the bottom edge.
                         else -> Modifier
                             .align(Alignment.Center)
                             .padding(
@@ -452,7 +447,7 @@ fun BoxScope.LiquidActionSheet(
                             )
                     }
                 )
-                .then(if (regular) Modifier.width(300.dp) else Modifier.fillMaxWidth())
+                .then(if (regular) Modifier.width(280.dp) else Modifier.fillMaxWidth())
                 .heightIn(max = maxCardHeight)
                 .onSizeChanged { cardSize = it }
                 .semantics {
@@ -463,7 +458,7 @@ fun BoxScope.LiquidActionSheet(
                 }
                 .graphicsLayer {
                     // iOS 26: an anchored dialog grows out of its anchor (~0.45 -> 1); the others shrink in from
-                    // slightly larger like an alert. All shrink a little while fading out.
+                    // slightly larger (1.1 on iPhone, 1.08 centered on iPad). All fade out at scale 0.94.
                     val s = when {
                         !visible -> lerp(0.94f, 1f, p)
                         anchored -> lerp(0.45f, 1f, p)
@@ -522,17 +517,17 @@ fun BoxScope.LiquidActionSheet(
     }
 }
 
-private val ActionSheetArrow = DpSize(26.dp, 12.dp)
+private val ActionSheetArrow = DpSize(18.dp, 9.dp)
 
 private val ArrowShape = GenericShape { size, _ ->
     moveTo(0f, 0f)
-    lineTo(size.width, 0f)
     lineTo(size.width / 2f, size.height)
+    lineTo(size.width, 0f)
     close()
 }
 
 @Composable
-internal fun AlertButton(action: AlertAction, modifier: Modifier, onAction: (AlertAction) -> Unit) {
+private fun AlertButton(action: AlertAction, modifier: Modifier, onAction: (AlertAction) -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val preferred = action.style == AlertActionStyle.Preferred
@@ -547,7 +542,7 @@ internal fun AlertButton(action: AlertAction, modifier: Modifier, onAction: (Ale
         modifier
             .height(48.dp)
             .graphicsLayer {
-                val s = if (pressed && action.enabled) 1.03f else 1f
+                val s = if (pressed && action.enabled) 1.04f else 1f
                 scaleX = s
                 scaleY = s
                 alpha = if (action.enabled) 1f else 0.42f
@@ -592,20 +587,21 @@ internal fun AlertButton(action: AlertAction, modifier: Modifier, onAction: (Ale
     }
 }
 
+/** Drives [0, 1] presentation progress and keeps the overlay composed until the exit animation settles. */
 @Composable
 internal fun rememberPresentation(
     visible: Boolean,
-    presentSpec: AnimationSpec<Float> = spring(0.78f, 380f)
+    enter: AnimationSpec<Float> = spring(1f, 380f),
+    exit: AnimationSpec<Float> = spring(1f, 500f),
 ): Animatable<Float, *>? {
     val progress = remember { Animatable(0f) }
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(visible) {
         if (visible) {
             shown = true
-            progress.animateTo(1f, presentSpec)
+            progress.animateTo(1f, enter)
         } else {
-            // iOS 26 dismissals take ~0.12 s.
-            progress.animateTo(0f, spring(1f, 900f))
+            progress.animateTo(0f, exit)
             shown = false
         }
     }

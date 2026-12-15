@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.catalog.components.LiquidActionBottomSheet
 import com.kyant.backdrop.catalog.components.LiquidActionSheet
 import com.kyant.backdrop.catalog.components.LiquidAlert
 import com.kyant.backdrop.catalog.components.LiquidAnchoredMenu
@@ -116,7 +115,7 @@ class UIViewController private constructor(private val isDetached: Boolean) {
     val isPresenting: Boolean
         get() = activeModal != null && modalVisible
 
-    /** Presents a [UIAlertController] (`.Alert`, `.ActionSheet`, or `.BottomSheet`), optionally anchored to [sourceBounds] on regular widths. */
+    /** Presents a [UIAlertController] (`.Alert` or `.ActionSheet`), optionally anchored to [sourceBounds] on regular widths. */
     fun present(
         alertController: UIAlertController,
         sourceBounds: Rect? = null,
@@ -368,17 +367,6 @@ internal fun BoxScope.UIModalHost(
                         message = ctrl.message,
                         actions = ctrl.resolvedActions(),
                         anchorBounds = modal.sourceBounds,
-                        cancelable = ctrl.isCancelable,
-                    )
-                }
-                UIAlertController.Style.BottomSheet -> {
-                    LiquidActionBottomSheet(
-                        visible = visible,
-                        onDismissRequest = viewController::dismiss,
-                        backdrop = backdrop,
-                        title = ctrl.title,
-                        message = ctrl.message,
-                        actions = ctrl.resolvedActions(),
                         cancelable = ctrl.isCancelable,
                     )
                 }

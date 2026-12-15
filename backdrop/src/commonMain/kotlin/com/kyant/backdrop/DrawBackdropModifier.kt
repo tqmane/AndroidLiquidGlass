@@ -173,7 +173,7 @@ private class DrawBackdropElement(
 
     override fun update(node: DrawBackdropNode) {
         node.backdrop = backdrop
-        node.shapeProvider = shapeProvider
+        node.shapeProvider.shapeBlock = shapeProvider.shapeBlock
         node.effects = effects
         node.layerBlock = layerBlock
         if (node.exportedBackdrop != exportedBackdrop) {

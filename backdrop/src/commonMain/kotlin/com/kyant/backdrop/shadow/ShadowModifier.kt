@@ -2,8 +2,10 @@ package com.kyant.backdrop.shadow
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -20,6 +22,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import com.kyant.backdrop.internal.ShapeProvider
 import com.kyant.backdrop.internal.blur
+import com.kyant.backdrop.isRenderEffectSupported
 import kotlin.math.ceil
 
 internal class ShadowElement(
@@ -32,7 +35,7 @@ internal class ShadowElement(
     }
 
     override fun update(node: ShadowNode) {
-        node.shapeProvider = shapeProvider
+        node.shapeProvider.shapeBlock = shapeProvider.shapeBlock
         node.shadow = shadow
         node.invalidateDraw()
     }
@@ -68,6 +71,7 @@ internal class ShadowNode(
     override val shouldAutoInvalidate: Boolean = false
 
     private var shadowLayer: GraphicsLayer? = null
+    private var blurLayer: GraphicsLayer? = null
 
     private val paint = Paint()
 
@@ -75,6 +79,7 @@ internal class ShadowNode(
     private var recordedSize: IntSize = IntSize.Zero
     private var recordedShadow: Shadow? = null
     private var recordedDensity = 0f
+    private var prevBlurRadius = Float.NaN
 
     override fun ContentDrawScope.draw() {
         val shadow = shadow() ?: return drawContent()
@@ -102,14 +107,35 @@ internal class ShadowNode(
                 recordedSize = shadowSize
                 recordedShadow = shadow
                 recordedDensity = density.density
-                configurePaint(shadow)
-                shadowLayer.record(shadowSize) {
-                    translate(radius * 2f + offsetX, radius * 2f + offsetY) {
-                        val canvas = drawContext.canvas
-                        canvas.drawOutline(outline, paint)
-                        canvas.translate(-offsetX, -offsetY)
-                        canvas.drawOutline(outline, ShadowMaskPaint)
-                        canvas.translate(offsetX, offsetY)
+                val gpuBlurLayer = blurLayer
+                if (isRenderEffectSupported() && gpuBlurLayer != null && radius > 0f) {
+                    paint.color = shadow.color
+                    paint.blur(0f)
+                    if (prevBlurRadius != radius) {
+                        gpuBlurLayer.renderEffect = BlurEffect(radius, radius, TileMode.Decal)
+                        prevBlurRadius = radius
+                    }
+                    gpuBlurLayer.record(shadowSize) {
+                        translate(radius * 2f + offsetX, radius * 2f + offsetY) {
+                            drawContext.canvas.drawOutline(outline, paint)
+                        }
+                    }
+                    shadowLayer.record(shadowSize) {
+                        drawLayer(gpuBlurLayer)
+                        translate(radius * 2f, radius * 2f) {
+                            drawContext.canvas.drawOutline(outline, ShadowMaskPaint)
+                        }
+                    }
+                } else {
+                    configurePaint(shadow)
+                    shadowLayer.record(shadowSize) {
+                        translate(radius * 2f + offsetX, radius * 2f + offsetY) {
+                            val canvas = drawContext.canvas
+                            canvas.drawOutline(outline, paint)
+                            canvas.translate(-offsetX, -offsetY)
+                            canvas.drawOutline(outline, ShadowMaskPaint)
+                            canvas.translate(offsetX, offsetY)
+                        }
                     }
                 }
             }
@@ -128,6 +154,12 @@ internal class ShadowNode(
             graphicsContext.createGraphicsLayer().apply {
                 compositingStrategy = CompositingStrategy.Offscreen
             }
+        if (isRenderEffectSupported()) {
+            blurLayer =
+                graphicsContext.createGraphicsLayer().apply {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
+        }
     }
 
     override fun onDetach() {
@@ -136,8 +168,13 @@ internal class ShadowNode(
             graphicsContext.releaseGraphicsLayer(layer)
             shadowLayer = null
         }
+        blurLayer?.let { layer ->
+            graphicsContext.releaseGraphicsLayer(layer)
+            blurLayer = null
+        }
         recordedOutline = null
         recordedShadow = null
+        prevBlurRadius = Float.NaN
     }
 
     private fun DrawScope.configurePaint(shadow: Shadow) {

@@ -38,7 +38,7 @@ internal class HighlightElement(
     }
 
     override fun update(node: HighlightNode) {
-        node.shapeProvider = shapeProvider
+        node.shapeProvider.shapeBlock = shapeProvider.shapeBlock
         node.highlight = highlight
         node.invalidateDraw()
     }

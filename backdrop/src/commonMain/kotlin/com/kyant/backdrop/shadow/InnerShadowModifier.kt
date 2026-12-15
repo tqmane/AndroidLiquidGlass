@@ -33,7 +33,7 @@ internal class InnerShadowElement(
     }
 
     override fun update(node: InnerShadowNode) {
-        node.shapeProvider = shapeProvider
+        node.shapeProvider.shapeBlock = shapeProvider.shapeBlock
         node.shadow = shadow
         node.invalidateDraw()
     }
