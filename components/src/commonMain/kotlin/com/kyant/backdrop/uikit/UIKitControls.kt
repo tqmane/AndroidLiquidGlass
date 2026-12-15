@@ -47,9 +47,11 @@ fun UISwitch(
     modifier: Modifier = Modifier,
     onTintColor: Color = Color.Unspecified,
     backdrop: Backdrop = LocalGlassBackdrop.current,
+    thumbTintColor: Color = Color.Unspecified,
 ) {
     val currentIsOn by rememberUpdatedState(isOn)
     val readState = remember { { currentIsOn } }
+    val thumbColor = thumbTintColor.takeIf { it.isSpecified } ?: Color.White
     if (onTintColor.isSpecified) {
         CompositionLocalProvider(LocalGlassAccent provides onTintColor) {
             LiquidToggle(
@@ -57,6 +59,7 @@ fun UISwitch(
                 onSelect = onValueChange,
                 backdrop = backdrop,
                 modifier = modifier,
+                thumbColor = thumbColor,
             )
         }
     } else {
@@ -65,6 +68,7 @@ fun UISwitch(
             onSelect = onValueChange,
             backdrop = backdrop,
             modifier = modifier,
+            thumbColor = thumbColor,
         )
     }
 }
