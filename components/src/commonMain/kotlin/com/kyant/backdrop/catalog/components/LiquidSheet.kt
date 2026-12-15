@@ -40,9 +40,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -121,18 +124,21 @@ fun BoxScope.LiquidSheet(
         val density = LocalDensity.current
         val isLightTheme = !isGlassDark()
         val topInset = WindowInsets.safeDrawing.getTop(density) + with(density) { 10.dp.toPx() }
+        val bottomInset = maxOf(
+            WindowInsets.safeDrawing.getBottom(density),
+            WindowInsets.ime.getBottom(density),
+        ).toFloat()
         val currentOnDismiss by rememberUpdatedState(onDismissRequest)
 
         BoxWithConstraints(Modifier.matchParentSize()) {
             val maxH = constraints.maxHeight.toFloat()
-            val usable = maxH - topInset
+            val usable = (maxH - topInset - bottomInset).coerceAtLeast(0f)
             val formSheet = maxWidth >= 600.dp
             val formHeight = with(density) { 366.dp.toPx() }
             val formMargin = with(density) { 24.dp.toPx() }
             // iPadOS form sheet: every detent is centered vertically; large is ~635 pt tall, medium ~366 pt.
             val formMinTop = topInset + formMargin
             // Centered within the safe area, so a taller detent always has a higher top even in a short window.
-            val bottomInset = WindowInsets.safeDrawing.getBottom(density).toFloat()
             val formAvailable = maxH - formMinTop - formMargin - bottomInset
             val formLargeHeight = if (formSheetMaxHeight == Dp.Infinity) formAvailable
                 else minOf(with(density) { formSheetMaxHeight.toPx() }, formAvailable)
@@ -143,7 +149,7 @@ fun BoxScope.LiquidSheet(
                         is SheetDetent.Fraction -> {
                             val f = d.fraction.coerceIn(0.1f, 1f)
                             if (!formSheet) {
-                                maxH - usable * f to maxH
+                                maxH - bottomInset - usable * f to maxH
                             } else {
                                 val h = if (f >= 1f) formLargeHeight else minOf(formLargeHeight, formHeight * f / 0.5f)
                                 val top = formMinTop + ((formAvailable - h) / 2f).coerceAtLeast(0f)
@@ -183,6 +189,7 @@ fun BoxScope.LiquidSheet(
             // offsetY is read only in derived state and in layout/draw lambdas: a drag frame re-places and redraws the
             // sheet without recomposing it, and the content is re-measured only while its height actually changes.
             val expansionState = remember(lowestTop, highestTop) { derivedStateOf { expansionAt(offsetY.value) } }
+            val contentBottomPadding = if (formSheet) 0.dp else with(density) { bottomInset.toDp() }
             // iOS 26 keeps the translucent material until the sheet passes halfway to the top detent, then fades it
             // opaque in one quick step (and back on the way down); it doesn't follow the finger linearly.
             val material = remember { Animatable(if (Snapshot.withoutReadObservation { expansionState.value } >= 0.5f) 1f else 0f) }
@@ -305,7 +312,12 @@ fun BoxScope.LiquidSheet(
             ) {
                 // The glass behind is re-filtered every frame while the sheet moves; the content keeps its own offscreen
                 // layer, so its rows, clips and icons are rasterized once and only composited as the sheet slides.
-                Column(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+                Column(
+                    Modifier.fillMaxSize()
+                        .padding(bottom = contentBottomPadding)
+                        .consumeWindowInsets(PaddingValues(bottom = contentBottomPadding))
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                ) {
                     if (showGrabber) {
                         Box(
                             Modifier
