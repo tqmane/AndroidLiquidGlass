@@ -1,5 +1,6 @@
 package com.kyant.backdrop.uikit
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -212,6 +213,9 @@ data class UIAlertAction(
     val handler: () -> Unit = {},
     /** Leading symbol drawn before the title, tinted like the title. */
     val image: ImageVector? = null,
+    val checked: Boolean = false,
+    val enabled: Boolean = true,
+    val dismissOnClick: Boolean = true,
 ) {
     enum class Style {
         Default,
@@ -230,6 +234,9 @@ data class UIAlertAction(
         },
         onClick = handler,
         image = image,
+        checked = checked,
+        enabled = enabled,
+        dismissOnClick = dismissOnClick,
     )
 }
 
@@ -262,19 +269,25 @@ class UITextFieldConfiguration(
 }
 
 /**
- * UIKit `UIAlertController`: configure an `.Alert` or `.ActionSheet` with `addAction` and `addTextField`,
- * then present it imperatively via `viewController.present(alert)`.
+ * UIKit `UIAlertController`: configure an `.Alert`, `.ActionSheet`, or `.BottomSheet` with `addAction` and
+ * `addTextField`, then present it imperatively via `viewController.present(alert)`.
  */
 @Stable
 class UIAlertController(
-    val title: String? = null,
-    val message: String? = null,
+    title: String? = null,
+    message: String? = null,
     val preferredStyle: Style = Style.Alert,
 ) {
     enum class Style {
         Alert,
         ActionSheet,
+        BottomSheet,
     }
+
+    var title: String? by mutableStateOf(title)
+    var message: String? by mutableStateOf(message)
+    var isCancelable: Boolean by mutableStateOf(true)
+    var customContent: (@Composable () -> Unit)? by mutableStateOf(null)
 
     private val _actions = mutableStateListOf<UIAlertAction>()
     val actions: List<UIAlertAction> get() = _actions
@@ -300,6 +313,11 @@ class UIAlertController(
         style: UIAlertAction.Style = UIAlertAction.Style.Default,
         handler: () -> Unit = {},
     ): UIAlertAction = UIAlertAction(title, style, handler, image).also { _actions += it }
+
+    fun setActions(actions: List<UIAlertAction>) {
+        _actions.clear()
+        _actions.addAll(actions)
+    }
 
     fun addTextField(
         configure: (UITextFieldConfiguration.() -> Unit)? = null,

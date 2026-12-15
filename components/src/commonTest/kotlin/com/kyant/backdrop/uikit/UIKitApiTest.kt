@@ -2,10 +2,17 @@ package com.kyant.backdrop.uikit
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.catalog.components.AlertAction
 import com.kyant.backdrop.catalog.components.AlertActionStyle
 import com.kyant.backdrop.catalog.components.CheckmarkPlacement
 import com.kyant.backdrop.catalog.components.GlassIcons
 import com.kyant.backdrop.catalog.components.MenuEntry
+import com.kyant.backdrop.catalog.components.SegmentSizing
+import com.kyant.backdrop.catalog.components.apportionSegmentWidths
+import com.kyant.backdrop.catalog.components.nearestEnabledSegmentIndex
+import com.kyant.backdrop.catalog.components.segmentCenterFractions
+import com.kyant.backdrop.catalog.components.segmentIndexAtPosition
+import com.kyant.backdrop.catalog.components.splitScrollableAndFooterActions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -71,6 +78,67 @@ class UIKitApiTest {
         assertEquals(AlertActionStyle.Preferred, actions[1].style)
         actions[1].onClick()
         assertEquals("Summer Trip", submitted)
+    }
+
+    @Test
+    fun uiAlertControllerSupportsCheckedEnabledDismissAndReactiveMutation() {
+        val controller = UIAlertController(
+            title = "Select Resolution",
+            message = "Applies to this download only",
+            preferredStyle = UIAlertController.Style.BottomSheet,
+        )
+        controller.setActions(
+            listOf(
+                UIAlertAction("1080 × 1440", checked = true, dismissOnClick = false),
+                UIAlertAction("360 × 480", enabled = false, dismissOnClick = false),
+                UIAlertAction("Done", style = UIAlertAction.Style.Preferred),
+            )
+        )
+        val resolved = controller.resolvedActions()
+        assertEquals(3, resolved.size)
+        assertTrue(resolved[0].checked)
+        assertFalse(resolved[0].dismissOnClick)
+        assertFalse(resolved[1].enabled)
+        assertTrue(resolved[2].dismissOnClick)
+
+        controller.title = "Updated"
+        controller.message = "Loaded"
+        assertEquals("Updated", controller.title)
+        assertEquals("Loaded", controller.message)
+    }
+
+    @Test
+    fun splitScrollableAndFooterActionsPinsTrailingCompletionAndCancelButtons() {
+        val actions = (1..12).map { AlertAction("Slide $it") } + listOf(
+            AlertAction("Max All", AlertActionStyle.Default),
+            AlertAction("Done", AlertActionStyle.Preferred),
+        )
+        val (scrollable, footer) = splitScrollableAndFooterActions(actions)
+        assertEquals(13, scrollable.size)
+        assertEquals(listOf("Done"), footer.map { it.title })
+
+        val twoButtonFooter = (1..8).map { AlertAction("Item $it", checked = it == 1, dismissOnClick = false) } + listOf(
+            AlertAction("Cancel", AlertActionStyle.Cancel),
+            AlertAction("Save", AlertActionStyle.Preferred),
+        )
+        val (multiScrollable, multiFooter) = splitScrollableAndFooterActions(twoButtonFooter)
+        assertEquals(8, multiScrollable.size)
+        assertEquals(listOf("Cancel", "Save"), multiFooter.map { it.title })
+    }
+
+    @Test
+    fun segmentedControlHitTestingMapsLtrAndRtlPositionsAccurately() {
+        val widths = apportionSegmentWidths(200f, listOf(60f, 140f), SegmentSizing.ByContent)
+        assertEquals(listOf(60f, 140f), widths)
+        assertEquals(0, segmentIndexAtPosition(30f, widths, isLtr = true))
+        assertEquals(1, segmentIndexAtPosition(150f, widths, isLtr = true))
+        // In RTL, segment 0 sits on the right (140..200) and segment 1 sits on the left (0..140).
+        assertEquals(0, segmentIndexAtPosition(175f, widths, isLtr = false))
+        assertEquals(1, segmentIndexAtPosition(40f, widths, isLtr = false))
+
+        val centers = segmentCenterFractions(widths)
+        assertEquals(1, nearestEnabledSegmentIndex(0.8f, centers, listOf(true, true)))
+        assertEquals(0, nearestEnabledSegmentIndex(0.8f, centers, listOf(true, false)))
     }
 
     @Test

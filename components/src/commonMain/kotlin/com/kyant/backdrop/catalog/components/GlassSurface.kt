@@ -305,7 +305,7 @@ fun Modifier.liquidGlassPanel(
             lens((refractionHeight.toPx()) * glass.refraction, (refractionAmount.toPx()) * glass.refraction, depthEffect = true)
         },
         highlight = highlightStyle?.let { { it } },
-        shadow = { Shadow(radius = 40.dp, color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.4f)) },
+        shadow = { Shadow(radius = 24.dp, color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.4f)) },
         exportedBackdrop = exportedBackdrop,
         onDrawSurface = {
             // Dark panels (menus, popovers, alerts) measure ~(24, 26, 24) over black on iOS 26.
@@ -326,6 +326,7 @@ internal fun Modifier.liquidGlassPanelDeferred(
     refractionAmount: Dp = 32.dp,
     exportedBackdrop: LayerBackdrop? = null,
     highlightStyle: Highlight? = glassPanelHighlight(),
+    shadowRadius: Dp = 18.dp,
 ): Modifier {
     val glass = LocalLiquidGlassStyle.current
     val isLightTheme = !isGlassDark()
@@ -338,7 +339,11 @@ internal fun Modifier.liquidGlassPanelDeferred(
             lens((refractionHeight.toPx()) * glass.refraction, (refractionAmount.toPx()) * glass.refraction, depthEffect = true)
         },
         highlight = highlightStyle?.let { { it } },
-        shadow = { Shadow(radius = 40.dp, color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.4f)) },
+        shadow = if (shadowRadius > 0.dp) {
+            { Shadow(radius = shadowRadius, color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.38f)) }
+        } else {
+            null
+        },
         exportedBackdrop = exportedBackdrop,
         onDrawSurface = {
             val surface = containerColor()

@@ -3,7 +3,6 @@ package com.kyant.backdrop.uikit
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
@@ -48,6 +47,7 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
+import com.kyant.shapes.UnevenRoundedRectangle
 
 /**
  * Corner radius of an enclosing glass container, read by [UICornerConfiguration.ContainerConcentric]
@@ -160,7 +160,7 @@ sealed class UICornerConfiguration {
     fun toShape(): Shape = when (this) {
         is CapsuleShape -> if (maximumRadius != Dp.Unspecified) RoundedRectangle(maximumRadius) else Capsule()
         is UniformCorners -> RoundedRectangle(radius)
-        is AsymmetricCorners -> RoundedCornerShape(
+        is AsymmetricCorners -> UnevenRoundedRectangle(
             topStart = topLeft,
             topEnd = topRight,
             bottomEnd = bottomRight,
