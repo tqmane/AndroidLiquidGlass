@@ -3,6 +3,9 @@ package com.kyant.backdrop.catalog.components
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -83,6 +86,8 @@ data class AlertAction(
     val title: String,
     val style: AlertActionStyle = AlertActionStyle.Default,
     val onClick: () -> Unit = {},
+    /** Leading symbol drawn before the title, tinted like the title (`UIAlertAction` image). */
+    val image: ImageVector? = null,
 )
 
 /** A text field in a [LiquidAlert] (`UIAlertController.addTextField`). [secure] hides the input like a password field. */
@@ -382,16 +387,24 @@ private fun AlertButton(action: AlertAction, modifier: Modifier, onAction: (Aler
             .clickable(interactionSource, null, role = Role.Button) { onAction(action) },
         contentAlignment = Alignment.Center
     ) {
-        BasicText(
-            action.title,
+        Row(
             Modifier.padding(horizontal = 16.dp),
-            style = TextStyle(
-                textColor,
-                17.sp,
-                if (action.style == AlertActionStyle.Cancel || preferred) FontWeight.SemiBold else FontWeight.Medium
-            ),
-            maxLines = 1
-        )
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            action.image?.let {
+                Image(it, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(textColor))
+            }
+            BasicText(
+                action.title,
+                style = TextStyle(
+                    textColor,
+                    17.sp,
+                    if (action.style == AlertActionStyle.Cancel || preferred) FontWeight.SemiBold else FontWeight.Medium
+                ),
+                maxLines = 1
+            )
+        }
     }
 }
 

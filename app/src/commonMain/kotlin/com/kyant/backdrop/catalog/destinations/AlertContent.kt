@@ -23,6 +23,7 @@ import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.geometry.Rect
 import com.kyant.backdrop.catalog.BackdropDemoScaffold
+import com.kyant.backdrop.catalog.components.GlassIcons
 import com.kyant.backdrop.catalog.components.*
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
@@ -76,7 +77,7 @@ fun AlertContent() {
         )
         LiquidActionSheet(
             sheet, { sheet = false }, overlayBackdrop, "Photo", "Choose what to do with this photo.",
-            listOf(AlertAction("Share"), AlertAction("Duplicate"), AlertAction("Delete", AlertActionStyle.Destructive), AlertAction("Cancel", AlertActionStyle.Cancel)),
+            listOf(AlertAction("Share", image = GlassIcons.Share), AlertAction("Duplicate", image = GlassIcons.Plus), AlertAction("Delete", AlertActionStyle.Destructive), AlertAction("Cancel", AlertActionStyle.Cancel)),
             anchorBounds = sheetAnchor
         )
     }

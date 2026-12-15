@@ -210,6 +210,8 @@ data class UIAlertAction(
     val title: String,
     val style: Style = Style.Default,
     val handler: () -> Unit = {},
+    /** Leading symbol drawn before the title, tinted like the title. */
+    val image: ImageVector? = null,
 ) {
     enum class Style {
         Default,
@@ -227,6 +229,7 @@ data class UIAlertAction(
             Style.Preferred -> AlertActionStyle.Preferred
         },
         onClick = handler,
+        image = image,
     )
 }
 
@@ -290,6 +293,13 @@ class UIAlertController(
         style: UIAlertAction.Style = UIAlertAction.Style.Default,
         handler: () -> Unit = {},
     ): UIAlertAction = UIAlertAction(title, style, handler).also { _actions += it }
+
+    fun addAction(
+        title: String,
+        image: ImageVector?,
+        style: UIAlertAction.Style = UIAlertAction.Style.Default,
+        handler: () -> Unit = {},
+    ): UIAlertAction = UIAlertAction(title, style, handler, image).also { _actions += it }
 
     fun addTextField(
         configure: (UITextFieldConfiguration.() -> Unit)? = null,

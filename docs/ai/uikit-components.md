@@ -69,6 +69,8 @@ val controller = LocalUIViewController.current                     // or `viewCo
 controller.present(uiAlertController("Delete?", "This cannot be undone.") {
     addAction("Cancel", UIAlertAction.Style.Cancel)
     addAction("Delete", UIAlertAction.Style.Destructive) { delete() }
+    // Optional leading icon, tinted like the title:
+    // addAction("Share", image = shareIcon) { share() }
 })
 controller.present(uiAlertController(preferredStyle = UIAlertController.Style.ActionSheet) { ... }, sourceBounds = rect)
 controller.presentSheet(title = "Edit", detents = listOf(SheetDetent.Medium, SheetDetent.Large)) {
