@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -313,6 +315,7 @@ fun BoxScope.LiquidSheet(
                 Column(
                     Modifier.fillMaxSize()
                         .padding(bottom = contentBottomPadding)
+                        .consumeWindowInsets(PaddingValues(bottom = contentBottomPadding))
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 ) {
                     if (showGrabber) {
