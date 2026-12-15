@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -411,6 +412,7 @@ internal fun BoxScope.UIModalHost(
                 onDismissRequest = viewController::dismiss,
                 backdrop = backdrop,
                 alignment = modal.alignment,
+                modifier = Modifier.width(modal.width),
                 offset = modal.offset,
                 transformOrigin = modal.transformOrigin,
                 dim = false,
