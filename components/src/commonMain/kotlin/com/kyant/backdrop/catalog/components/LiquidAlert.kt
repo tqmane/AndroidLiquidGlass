@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.catalog.utils.BackHandler
 import com.kyant.shapes.Capsule
 import com.kyant.shapes.RoundedRectangle
@@ -186,6 +188,7 @@ fun BoxScope.LiquidAlert(
             }
             val hasHeader = title.isNotEmpty() || !message.isNullOrEmpty()
             val hasBody = hasHeader || content != null || textFields.isNotEmpty() || scrollableActions.isNotEmpty()
+            val panelBackdrop = rememberLayerBackdrop()
 
             Column(
                 modifier
@@ -209,9 +212,11 @@ fun BoxScope.LiquidAlert(
                         // Per-draw alpha: an offscreen alpha layer drops the glass outline clip and flashes a rectangle.
                         compositingStrategy = CompositingStrategy.ModulateAlpha
                     }
-                    .liquidGlassPanel(backdrop, { RoundedRectangle(34.dp) })
+                    .liquidGlassPanel(backdrop, { RoundedRectangle(34.dp) }, exportedBackdrop = panelBackdrop)
+                    .clickable(interactionSource = null, indication = null) {}
                     .padding(horizontal = 16.dp, vertical = 16.dp)
             ) {
+                CompositionLocalProvider(LocalGlassBackdrop provides panelBackdrop) {
                 if (hasBody) {
                     Column(
                         Modifier
@@ -280,6 +285,7 @@ fun BoxScope.LiquidAlert(
                             footerActions.forEach { AlertButton(it, Modifier.fillMaxWidth(), onAction) }
                         }
                     }
+                }
                 }
             }
         }
@@ -424,6 +430,7 @@ fun BoxScope.LiquidActionSheet(
             action.onClick()
             if (action.dismissOnClick) onDismissRequest()
         }
+        val panelBackdrop = rememberLayerBackdrop()
 
         Column(
             modifier
@@ -472,9 +479,11 @@ fun BoxScope.LiquidActionSheet(
                     // Per-draw alpha: an offscreen alpha layer drops the glass outline clip and flashes a rectangle.
                     compositingStrategy = CompositingStrategy.ModulateAlpha
                 }
-                .liquidGlassPanel(backdrop, { RoundedRectangle(34.dp) })
+                .liquidGlassPanel(backdrop, { RoundedRectangle(34.dp) }, exportedBackdrop = panelBackdrop)
+                .clickable(interactionSource = null, indication = null) {}
                 .padding(16.dp)
         ) {
+            CompositionLocalProvider(LocalGlassBackdrop provides panelBackdrop) {
             if (!title.isNullOrEmpty() || !message.isNullOrEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 14.dp)) {
                     if (!title.isNullOrEmpty()) {
@@ -512,6 +521,7 @@ fun BoxScope.LiquidActionSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     footerActions.forEach { AlertButton(it, Modifier.fillMaxWidth(), onAction) }
                 }
+            }
             }
         }
     }

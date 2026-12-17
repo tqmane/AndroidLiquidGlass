@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -79,6 +78,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.catalog.utils.BackHandler
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.shapes.Capsule
+import com.kyant.shapes.RoundedRectangle
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -232,7 +232,7 @@ fun BoxScope.LiquidSheet(
             val sheetShapeState = remember(expansionState) {
                 derivedStateOf {
                     val quantized = (lerp(36f, 30f, expansionState.value) * 2f).roundToInt() / 2f
-                    RoundedCornerShape(quantized.dp)
+                    RoundedRectangle(quantized.dp)
                 }
             }
             val contentBottomPadding = if (formSheet) 0.dp else with(density) { bottomInset.toDp() }
@@ -494,7 +494,7 @@ fun GroupedSection(
         title?.let {
             BasicText(it, Modifier.padding(start = 16.dp, top = 14.dp, bottom = 8.dp), style = titleStyle.merge(TextStyle(GlassColors.secondaryLabel())))
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(cellColor), content = content)
+        Column(Modifier.fillMaxWidth().clip(RoundedRectangle(26.dp)).background(cellColor), content = content)
     }
 }
 
