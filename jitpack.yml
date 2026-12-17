@@ -4,4 +4,5 @@ before_install:
   - yes | sdkmanager --licenses >/dev/null || true
 install:
   - chmod +x ./gradlew
+  - ./gradlew :backdrop:compileAndroidMain -x check --no-configuration-cache --max-workers=1 || rm -rf ~/.android/.temp
   - ./gradlew :backdrop:publishToMavenLocal :components:publishToMavenLocal -x check --no-configuration-cache
