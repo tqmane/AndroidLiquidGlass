@@ -28,6 +28,7 @@ internal abstract class BackdropEffectScopeImpl : BackdropEffectScope, RuntimeSh
     override var layoutDirection: LayoutDirection = LayoutDirection.Ltr
     override var padding: Float = 0f
     override var renderEffect: RenderEffect? = null
+    private var lastScale: Float = 1f
 
     private val runtimeShaderCache = RuntimeShaderCacheImpl()
 
@@ -35,18 +36,20 @@ internal abstract class BackdropEffectScopeImpl : BackdropEffectScope, RuntimeSh
         return runtimeShaderCache.obtainRuntimeShader(key, string)
     }
 
-    fun update(scope: DrawScope): Boolean {
-        val newDensity = scope.density
+    fun update(scope: DrawScope, resolutionScale: Float = 1f): Boolean {
+        val newDensity = scope.density * resolutionScale
         val newFontScale = scope.fontScale
-        val newSize = scope.size
+        val newSize = Size(scope.size.width * resolutionScale, scope.size.height * resolutionScale)
         val newLayoutDirection = scope.layoutDirection
 
-        val changed = newDensity != density ||
+        val changed = resolutionScale != lastScale ||
+                newDensity != density ||
                 newFontScale != fontScale ||
                 newSize != size ||
                 newLayoutDirection != layoutDirection
 
         if (changed) {
+            lastScale = resolutionScale
             density = newDensity
             fontScale = newFontScale
             size = newSize
@@ -63,6 +66,7 @@ internal abstract class BackdropEffectScopeImpl : BackdropEffectScope, RuntimeSh
     }
 
     fun reset() {
+        lastScale = 1f
         density = 1f
         fontScale = 1f
         size = Size.Unspecified

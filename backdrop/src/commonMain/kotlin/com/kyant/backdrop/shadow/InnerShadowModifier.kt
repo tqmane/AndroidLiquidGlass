@@ -1,6 +1,7 @@
 package com.kyant.backdrop.shadow
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Outline
@@ -74,6 +75,10 @@ internal class InnerShadowNode(
     private var clipPath: Path? = null
 
     private var prevRadius = Float.NaN
+    private var recordedOutline: Outline? = null
+    private var recordedSize: Size = Size.Unspecified
+    private var recordedShadow: InnerShadow? = null
+    private var recordedDensity = 0f
 
     override fun ContentDrawScope.draw() {
         drawContent()
@@ -100,8 +105,6 @@ internal class InnerShadowNode(
                     null
                 }
 
-            configurePaint(shadow)
-
             shadowLayer.alpha = shadow.alpha
             shadowLayer.blendMode = shadow.blendMode
             if (prevRadius != radius) {
@@ -113,15 +116,22 @@ internal class InnerShadowNode(
                     }
                 prevRadius = radius
             }
-            shadowLayer.record {
-                val canvas = drawContext.canvas
-                canvas.save()
-                canvas.clipOutline(outline, clipPath)
-                canvas.drawOutline(outline, paint)
-                canvas.translate(offsetX, offsetY)
-                canvas.drawOutline(outline, ShadowMaskPaint)
-                canvas.translate(-offsetX, -offsetY)
-                canvas.restore()
+            if (outline != recordedOutline || size != recordedSize || shadow != recordedShadow || density.density != recordedDensity) {
+                recordedOutline = outline
+                recordedSize = size
+                recordedShadow = shadow
+                recordedDensity = density.density
+                configurePaint(shadow)
+                shadowLayer.record {
+                    val canvas = drawContext.canvas
+                    canvas.save()
+                    canvas.clipOutline(outline, clipPath)
+                    canvas.drawOutline(outline, paint)
+                    canvas.translate(offsetX, offsetY)
+                    canvas.drawOutline(outline, ShadowMaskPaint)
+                    canvas.translate(-offsetX, -offsetY)
+                    canvas.restore()
+                }
             }
 
             val canvas = drawContext.canvas
@@ -146,6 +156,11 @@ internal class InnerShadowNode(
             graphicsContext.releaseGraphicsLayer(layer)
             shadowLayer = null
         }
+        prevRadius = Float.NaN
+        recordedOutline = null
+        recordedSize = Size.Unspecified
+        recordedShadow = null
+        recordedDensity = 0f
     }
 
     private fun DrawScope.configurePaint(shadow: InnerShadow) {

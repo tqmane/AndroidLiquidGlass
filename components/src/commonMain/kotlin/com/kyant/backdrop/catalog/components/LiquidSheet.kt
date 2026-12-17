@@ -19,14 +19,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -44,6 +47,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,7 +79,6 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.catalog.utils.BackHandler
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.shapes.Capsule
-import com.kyant.shapes.RoundedRectangle
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -131,6 +134,7 @@ fun BoxScope.LiquidSheet(
             val maxH = constraints.maxHeight.toFloat()
             val usable = (maxH - topInset - bottomInset).coerceAtLeast(0f)
             val formSheet = maxWidth >= 600.dp
+            val stableContentWidth = if (formSheet) minOf(580.dp, maxWidth) else (maxWidth - 16.dp).coerceAtLeast(0.dp)
             val formHeight = with(density) { 366.dp.toPx() }
             val formMargin = with(density) { 24.dp.toPx() }
             // iPadOS form sheet: every detent is centered vertically; large is ~635 pt tall, medium ~366 pt.
@@ -165,8 +169,10 @@ fun BoxScope.LiquidSheet(
             val stops = remember(bounds) { bounds.map { it.first } }
             val lowestTop = stops.first()
             val highestTop = stops.last()
-            val offsetY = remember { Animatable(maxH) }
+            val offsetY = remember { Animatable(maxH, visibilityThreshold = 0.5f) }
             val sheetBackdrop = rememberLayerBackdrop()
+            sheetBackdrop.graphicsLayer.compositingStrategy =
+                androidx.compose.ui.graphics.layer.CompositingStrategy.Auto
             var shown by remember { mutableStateOf(false) }
             val scope = rememberCoroutineScope()
 
@@ -174,13 +180,17 @@ fun BoxScope.LiquidSheet(
             var dismissVelocity by remember { mutableFloatStateOf(0f) }
             LaunchedEffect(visible, stops) {
                 if (visible) {
-                    if (!shown) detentIndex = 0
-                    shown = true
-                    offsetY.animateTo(stops.getOrElse(detentIndex) { lowestTop }, spring(0.86f, 260f))
+                    if (!shown) {
+                        detentIndex = 0
+                        shown = true
+                        // Warm up Frame 1 shaders & Shadow while off-screen so opening spring doesn't drop initial frames.
+                        withFrameNanos { }
+                    }
+                    offsetY.animateTo(stops.getOrElse(detentIndex) { lowestTop }, spring(0.86f, 260f, visibilityThreshold = 0.5f))
                 } else {
                     // iOS 26 slides a dismissed sheet out in ~0.2 s (a 2400 px drop is 26 % down at 50 ms, 80 % at
                     // 150 ms), keeping the speed of a swipe that dismissed it.
-                    offsetY.animateTo(maxH, spring(1f, 400f), dismissVelocity.coerceAtLeast(0f))
+                    offsetY.animateTo(maxH, spring(1f, 450f, visibilityThreshold = 1f), dismissVelocity.coerceAtLeast(0f))
                     dismissVelocity = 0f
                     shown = false
                 }
@@ -205,8 +215,8 @@ fun BoxScope.LiquidSheet(
             }
             val sheetShapeState = remember(expansionState) {
                 derivedStateOf {
-                    val quantized = (lerp(36f, 30f, expansionState.value) * 4f).roundToInt() / 4f
-                    RoundedRectangle(quantized.dp)
+                    val quantized = (lerp(36f, 30f, expansionState.value) * 2f).roundToInt() / 2f
+                    RoundedCornerShape(quantized.dp)
                 }
             }
             val contentBottomPadding = if (formSheet) 0.dp else with(density) { bottomInset.toDp() }
@@ -257,7 +267,7 @@ fun BoxScope.LiquidSheet(
                     val target = stops.minBy { abs(it - projected) }
                     detentIndex = stops.indexOf(target)
                     // iOS 26 reaches a released detent in ~0.15 s, overshooting it slightly before settling.
-                    offsetY.animateTo(target, spring(0.8f, 400f), velocity)
+                    offsetY.animateTo(target, spring(0.8f, 400f, visibilityThreshold = 0.5f), velocity)
                 }
             }
             val draggableState = rememberDraggableState { delta ->
@@ -311,7 +321,7 @@ fun BoxScope.LiquidSheet(
                             else (constraints.maxWidth - inset * 2).coerceAtLeast(0)
                         val placeable = measurable.measure(Constraints.fixed(width, height))
                         layout(constraints.maxWidth, height) {
-                            placeable.place((constraints.maxWidth - width) / 2, offsetY.value.roundToInt())
+                            placeable.place((constraints.maxWidth - width) / 2, 0)
                         }
                     }
                     .liquidGlassPanelDeferred(
@@ -322,6 +332,7 @@ fun BoxScope.LiquidSheet(
                             else lerpPremultiplied(Color(0xFF2A2A2A).copy(alpha = 0.72f), Color(0xFF1C1C1E), materialState.value)
                         },
                         blurRadius = { lerp(10f, 24f, materialState.value).dp },
+                        layerBlock = { translationY = offsetY.value },
                         exportedBackdrop = sheetBackdrop,
                         highlightStyle = highlight,
                     )
@@ -335,11 +346,15 @@ fun BoxScope.LiquidSheet(
             ) {
                 // The glass behind is re-filtered every frame while the sheet moves; the content keeps its own offscreen
                 // layer, so its rows, clips and icons are rasterized once and only composited as the sheet slides.
+                // Keep inner Column width constant during drag so text and rows never re-wrap per pixel while outer glass expands cleanly.
                 Column(
-                    Modifier.fillMaxSize()
+                    Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .requiredWidth(stableContentWidth)
+                        .fillMaxHeight()
                         .padding(bottom = contentBottomPadding)
                         .consumeWindowInsets(PaddingValues(bottom = contentBottomPadding))
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Auto }
                 ) {
                     if (showGrabber) {
                         Box(
@@ -437,7 +452,7 @@ fun LiquidSheetScope.SheetSection(
 ) {
     val isLightTheme = !isGlassDark()
     val cell = if (isLightTheme) lerpPremultiplied(Color.Black.copy(alpha = 0.05f), Color.White, material)
-    else Color(0xFF2C2C2E)
+    else lerpPremultiplied(Color.White.copy(alpha = 0.08f), Color(0xFF2C2C2E), material)
     GroupedSection(title, cell, modifier, titleStyle = titleStyle, content = content)
 }
 
@@ -455,7 +470,7 @@ fun GroupedSection(
         title?.let {
             BasicText(it, Modifier.padding(start = 16.dp, top = 14.dp, bottom = 8.dp), style = titleStyle.merge(TextStyle(GlassColors.secondaryLabel())))
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedRectangle(26.dp)).background(cellColor), content = content)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(cellColor), content = content)
     }
 }
 

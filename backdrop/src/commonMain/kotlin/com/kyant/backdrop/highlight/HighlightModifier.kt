@@ -1,6 +1,7 @@
 package com.kyant.backdrop.highlight
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
@@ -98,30 +99,60 @@ internal class HighlightNode(
 
         drawContent()
 
-        val highlightLayer = highlightLayer
-        if (highlightLayer != null) {
-            val size = size
-            val density: Density = this
-            val layoutDirection = layoutDirection
+        val size = size
+        val density: Density = this
+        val layoutDirection = layoutDirection
+        val outline = shapeProvider.shape.createOutline(size, layoutDirection, density)
+        val clipPath =
+            if (outline is Outline.Rounded) {
+                clipPath ?: Path().also { clipPath = it }
+            } else {
+                null
+            }
 
+        val blurPx = highlight.blurRadius.toPx()
+        if (blurPx < 1f) {
+            paint.color = highlight.style.color
+            paint.alpha = highlight.style.color.alpha * highlight.alpha
+            paint.strokeWidth = ceil(highlight.width.toPx().fastCoerceAtMost(size.minDimension / 2f)) * 2f
+            paint.blur(0f)
+            paint.blendMode = highlight.style.blendMode
+            if (isRuntimeShaderSupported()) {
+                val shader = with(highlight.style) {
+                    createShader(shape = shapeProvider.shape, runtimeShaderCache = runtimeShaderCache)
+                }
+                paint.setRuntimeShader(shader)
+                if (shader != null) {
+                    // RuntimeShader overrides paint color alpha on Skia unless alpha is applied directly.
+                    paint.alpha = highlight.alpha
+                }
+            } else {
+                paint.setRuntimeShader(null)
+            }
+            val canvas = drawContext.canvas
+            canvas.save()
+            canvas.clipOutline(outline, clipPath)
+            canvas.drawOutline(outline, paint)
+            canvas.restore()
+            paint.alpha = 1f
+            paint.blendMode = BlendMode.SrcOver
+            return
+        }
+
+        val highlightLayer = highlightLayer ?: requireGraphicsContext().createGraphicsLayer().apply {
+            compositingStrategy = CompositingStrategy.Offscreen
+        }.also { highlightLayer = it }
+        run {
             val safeSize =
                 IntSize(
                     ceil(size.width).toInt() + 2,
                     ceil(size.height).toInt() + 2
                 )
 
-            val outline = shapeProvider.shape.createOutline(size, layoutDirection, density)
-            val clipPath =
-                if (outline is Outline.Rounded) {
-                    clipPath ?: Path().also { clipPath = it }
-                } else {
-                    null
-                }
-
             highlightLayer.alpha = highlight.alpha
             highlightLayer.blendMode = highlight.style.blendMode
             // The blurred rim is rasterized on every record, so an unchanged highlight keeps its recorded layer.
-            if (outline !== recordedOutline || safeSize != recordedSize || highlight != recordedHighlight || density.density != recordedDensity) {
+            if (outline != recordedOutline || safeSize != recordedSize || highlight != recordedHighlight || density.density != recordedDensity) {
                 recordedOutline = outline
                 recordedSize = safeSize
                 recordedHighlight = highlight
@@ -145,11 +176,6 @@ internal class HighlightNode(
     }
 
     override fun onAttach() {
-        val graphicsContext = requireGraphicsContext()
-        highlightLayer =
-            graphicsContext.createGraphicsLayer().apply {
-                compositingStrategy = CompositingStrategy.Offscreen
-            }
     }
 
     override fun onDetach() {
@@ -160,7 +186,9 @@ internal class HighlightNode(
         }
         clipPath = null
         recordedOutline = null
+        recordedSize = IntSize.Zero
         recordedHighlight = null
+        recordedDensity = 0f
         runtimeShaderCache.clear()
         prevStyle = null
     }

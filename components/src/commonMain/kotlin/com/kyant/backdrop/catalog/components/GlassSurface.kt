@@ -307,6 +307,7 @@ fun Modifier.liquidGlassPanel(
         highlight = highlightStyle?.let { { it } },
         shadow = { Shadow(radius = 40.dp, color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.4f)) },
         exportedBackdrop = exportedBackdrop,
+        resolutionScale = if (blurRadius.value >= 6f) 0.5f else 1f,
         onDrawSurface = {
             // Dark panels (menus, popovers, alerts) measure ~(24, 26, 24) over black on iOS 26.
             if (surface.isSpecified) drawRect(surface.copy(alpha = (surface.alpha * glass.opacity).coerceIn(0f, 1f)))
@@ -324,6 +325,7 @@ internal fun Modifier.liquidGlassPanelDeferred(
     blurRadius: () -> Dp,
     refractionHeight: Dp = 16.dp,
     refractionAmount: Dp = 32.dp,
+    layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
     exportedBackdrop: LayerBackdrop? = null,
     highlightStyle: Highlight? = glassPanelHighlight(),
 ): Modifier {
@@ -339,7 +341,10 @@ internal fun Modifier.liquidGlassPanelDeferred(
         },
         highlight = highlightStyle?.let { { it } },
         shadow = { Shadow(radius = 40.dp, color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.4f)) },
+        layerBlock = layerBlock,
         exportedBackdrop = exportedBackdrop,
+        resolutionScale = 0.5f,
+        skipBackdrop = { containerColor().alpha * glass.opacity >= 0.995f },
         onDrawSurface = {
             val surface = containerColor()
             drawRect(surface.copy(alpha = (surface.alpha * glass.opacity).coerceIn(0f, 1f)))
