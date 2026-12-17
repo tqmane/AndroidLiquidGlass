@@ -2,8 +2,6 @@ package com.kyant.backdrop
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -26,6 +24,7 @@ import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.ObserverModifierNode
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.observeReads
 import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
@@ -196,6 +195,7 @@ private class DrawBackdropElement(
         node.layerBlock = layerBlock
         if (node.exportedBackdrop != exportedBackdrop) {
             node.exportedBackdrop?.layerCoordinates = null
+            node.exportedBackdrop?.onFirstConsumer = null
             node.exportedBackdrop = exportedBackdrop
         }
         node.onDrawBehind = onDrawBehind
@@ -285,7 +285,7 @@ private class DrawBackdropNode(
         compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Auto
     }
 
-    private var layoutCoordinates: LayoutCoordinates? by mutableStateOf(null, neverEqualPolicy())
+    private var layoutCoordinates: LayoutCoordinates? = null
     private var lastWindowPos: androidx.compose.ui.geometry.Offset = androidx.compose.ui.geometry.Offset.Unspecified
     private var lastLayerSize: IntSize = IntSize.Zero
     private var drawScopeDensity: Density? = null
@@ -388,12 +388,20 @@ private class DrawBackdropNode(
         drawContent()
         onDrawFront?.invoke(this)
 
-        exportedBackdrop?.graphicsLayer?.let { layer ->
-            recordLayer(layer) {
-                onDrawBehind?.invoke(this)
-                if (!skip) drawBackdropLayer()
-                onDrawSurface?.invoke(this)
-                onDrawFront?.invoke(this)
+        val exported = exportedBackdrop
+        if (exported != null) {
+            if (exported.onFirstConsumer == null) {
+                exported.onFirstConsumer = { invalidateDraw() }
+            }
+            if (exported.hasConsumers) {
+                exported.graphicsLayer.let { layer ->
+                    recordLayer(layer) {
+                        onDrawBehind?.invoke(this)
+                        if (!skip) drawBackdropLayer()
+                        onDrawSurface?.invoke(this)
+                        onDrawFront?.invoke(this)
+                    }
+                }
             }
         }
     }
@@ -406,13 +414,10 @@ private class DrawBackdropNode(
             lastWindowPos = windowPos
             lastLayerSize = layerSize
             if (backdrop.isCoordinatesDependent) {
-                if (layoutCoordinates == null || moved) {
-                    layoutCoordinates = coordinates
-                }
+                layoutCoordinates = coordinates
+                if (moved) invalidateDraw()
             } else {
-                if (layoutCoordinates != null) {
-                    layoutCoordinates = null
-                }
+                layoutCoordinates = null
             }
             val exported = exportedBackdrop
             if (exported != null && (exported.layerCoordinates == null || moved)) {
@@ -461,5 +466,6 @@ private class DrawBackdropNode(
         lastWindowPos = Offset.Unspecified
         lastLayerSize = IntSize.Zero
         exportedBackdrop?.layerCoordinates = null
+        exportedBackdrop?.onFirstConsumer = null
     }
 }

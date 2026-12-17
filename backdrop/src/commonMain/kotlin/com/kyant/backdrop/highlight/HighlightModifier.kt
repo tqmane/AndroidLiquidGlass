@@ -111,9 +111,8 @@ internal class HighlightNode(
             }
 
         val blurPx = highlight.blurRadius.toPx()
-        if (blurPx < 1f) {
+        if (blurPx < 0.05f) {
             paint.color = highlight.style.color
-            paint.alpha = highlight.style.color.alpha * highlight.alpha
             paint.strokeWidth = ceil(highlight.width.toPx().fastCoerceAtMost(size.minDimension / 2f)) * 2f
             paint.blur(0f)
             paint.blendMode = highlight.style.blendMode
@@ -122,13 +121,10 @@ internal class HighlightNode(
                     createShader(shape = shapeProvider.shape, runtimeShaderCache = runtimeShaderCache)
                 }
                 paint.setRuntimeShader(shader)
-                if (shader != null) {
-                    // RuntimeShader overrides paint color alpha on Skia unless alpha is applied directly.
-                    paint.alpha = highlight.alpha
-                }
             } else {
                 paint.setRuntimeShader(null)
             }
+            paint.alpha = highlight.style.color.alpha * highlight.alpha
             val canvas = drawContext.canvas
             canvas.save()
             canvas.clipOutline(outline, clipPath)

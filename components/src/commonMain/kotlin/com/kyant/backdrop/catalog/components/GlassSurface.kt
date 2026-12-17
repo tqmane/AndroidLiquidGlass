@@ -343,11 +343,15 @@ internal fun Modifier.liquidGlassPanelDeferred(
         shadow = { Shadow(radius = 40.dp, color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.4f)) },
         layerBlock = layerBlock,
         exportedBackdrop = exportedBackdrop,
-        resolutionScale = 0.5f,
-        skipBackdrop = { containerColor().alpha * glass.opacity >= 0.995f },
+        resolutionScale = 0.25f,
+        skipBackdrop = {
+            val surface = containerColor()
+            surface.alpha >= 0.995f || surface.alpha * glass.opacity >= 0.995f
+        },
         onDrawSurface = {
             val surface = containerColor()
-            drawRect(surface.copy(alpha = (surface.alpha * glass.opacity).coerceIn(0f, 1f)))
+            val alpha = if (surface.alpha >= 0.995f) 1f else (surface.alpha * glass.opacity).coerceIn(0f, 1f)
+            drawRect(surface.copy(alpha = alpha))
         }
     )
 }

@@ -176,27 +176,6 @@ fun BoxScope.LiquidSheet(
             var shown by remember { mutableStateOf(false) }
             val scope = rememberCoroutineScope()
 
-            var detentIndex by remember { mutableIntStateOf(0) }
-            var dismissVelocity by remember { mutableFloatStateOf(0f) }
-            LaunchedEffect(visible, stops) {
-                if (visible) {
-                    if (!shown) {
-                        detentIndex = 0
-                        shown = true
-                        // Warm up Frame 1 shaders & Shadow while off-screen so opening spring doesn't drop initial frames.
-                        withFrameNanos { }
-                    }
-                    offsetY.animateTo(stops.getOrElse(detentIndex) { lowestTop }, spring(0.86f, 260f, visibilityThreshold = 0.5f))
-                } else {
-                    // iOS 26 slides a dismissed sheet out in ~0.2 s (a 2400 px drop is 26 % down at 50 ms, 80 % at
-                    // 150 ms), keeping the speed of a swipe that dismissed it.
-                    offsetY.animateTo(maxH, spring(1f, 450f, visibilityThreshold = 1f), dismissVelocity.coerceAtLeast(0f))
-                    dismissVelocity = 0f
-                    shown = false
-                }
-            }
-            if (!shown && !visible) return@BoxWithConstraints
-
             fun expansionAt(top: Float): Float {
                 val clamped = top.coerceIn(highestTop, lowestTop)
                 return if (lowestTop > fullTop + 0.5f) {
@@ -205,10 +184,47 @@ fun BoxScope.LiquidSheet(
                     1f
                 }
             }
-            // Clamp between highestTop and lowestTop for sizing/shape so entrance slide-in, downward swipe-to-dismiss,
-            // overscroll rubber-banding, and single-detent sheets only run Placement without re-measuring or re-outlining.
+            var detentIndex by remember { mutableIntStateOf(0) }
+            var dismissVelocity by remember { mutableFloatStateOf(0f) }
+            var dismissAnchorTop by remember { mutableFloatStateOf(Float.NaN) }
+            var dismissAnchorOpaque by remember { mutableStateOf<Boolean?>(null) }
+            LaunchedEffect(visible, stops) {
+                if (visible) {
+                    dismissAnchorTop = Float.NaN
+                    dismissAnchorOpaque = null
+                    if (!shown) {
+                        detentIndex = 0
+                        shown = true
+                        // Warm up Frame 1 shaders & Shadow while off-screen so opening spring doesn't drop initial frames.
+                        withFrameNanos { }
+                    }
+                    // Critically damped open avoids upward overshoot past lowestTop that would re-measure rows and re-record shadow/highlight FBOs.
+                    offsetY.animateTo(stops.getOrElse(detentIndex) { lowestTop }, spring(1f, 340f, visibilityThreshold = 0.5f))
+                } else {
+                    if (dismissAnchorTop.isNaN()) {
+                        val anchor = offsetY.value.coerceIn(highestTop, lowestTop)
+                        dismissAnchorTop = anchor
+                        val full = if (usable > 0.5f) ((maxH - bottomInset - anchor) / usable).coerceIn(0f, 1f) else 1f
+                        dismissAnchorOpaque = expansionAt(anchor) >= 0.5f || full >= 0.75f
+                    }
+                    // iOS 26 slides a dismissed sheet out in ~0.2 s (a 2400 px drop is 26 % down at 50 ms, 80 % at
+                    // 150 ms), keeping the speed of a swipe that dismissed it.
+                    offsetY.animateTo(maxH, spring(1f, 450f, visibilityThreshold = 1f), dismissVelocity.coerceAtLeast(0f))
+                    dismissVelocity = 0f
+                    dismissAnchorTop = Float.NaN
+                    dismissAnchorOpaque = null
+                    shown = false
+                }
+            }
+            if (!shown && !visible) return@BoxWithConstraints
+
+            // Clamp between highestTop and lowestTop (and freeze during dismissal) so entrance, downward swipe,
+            // exit from Large, and overscroll only translate via RenderNode without re-measuring or re-outlining.
             val clampedTopState = remember(lowestTop, highestTop) {
-                derivedStateOf { offsetY.value.coerceIn(highestTop, lowestTop) }
+                derivedStateOf {
+                    val anchor = dismissAnchorTop
+                    if (!anchor.isNaN()) anchor else offsetY.value.coerceIn(highestTop, lowestTop)
+                }
             }
             val expansionState = remember(lowestTop, highestTop, fullTop) {
                 derivedStateOf { expansionAt(clampedTopState.value) }
@@ -220,11 +236,19 @@ fun BoxScope.LiquidSheet(
                 }
             }
             val contentBottomPadding = if (formSheet) 0.dp else with(density) { bottomInset.toDp() }
-            // iOS 26 keeps the translucent material until the sheet passes halfway to the top detent, then fades it
-            // opaque in one quick step (and back on the way down); it doesn't follow the finger linearly.
-            val material = remember { Animatable(if (Snapshot.withoutReadObservation { expansionState.value } >= 0.5f) 1f else 0f) }
-            LaunchedEffect(material, expansionState) {
-                snapshotFlow { expansionState.value >= 0.5f }.collect { opaque ->
+            // iOS 26 keeps the translucent material until the sheet passes halfway to the top detent (or >=75% screen height),
+            // then fades it opaque in one quick step (and stays locked during exit dismissal).
+            val fullnessState = remember(usable, maxH, bottomInset, clampedTopState) {
+                derivedStateOf {
+                    if (usable > 0.5f) ((maxH - bottomInset - clampedTopState.value) / usable).coerceIn(0f, 1f) else 1f
+                }
+            }
+            val opaqueState = remember(expansionState, fullnessState) {
+                derivedStateOf { dismissAnchorOpaque ?: (expansionState.value >= 0.5f || fullnessState.value >= 0.75f) }
+            }
+            val material = remember { Animatable(if (Snapshot.withoutReadObservation { opaqueState.value }) 1f else 0f) }
+            LaunchedEffect(material, opaqueState) {
+                snapshotFlow { opaqueState.value }.collect { opaque ->
                     material.animateTo(if (opaque) 1f else 0f, tween(150))
                 }
             }
@@ -233,14 +257,14 @@ fun BoxScope.LiquidSheet(
             Box(
                 Modifier
                     .fillMaxSize()
-                    // Own layer, so the per-frame dim redraw doesn't re-record the page drawn underneath.
-                    .graphicsLayer()
-                    .drawBehind {
+                    // Drive dim opacity purely through layer alpha so slide animations never re-record draw commands.
+                    .graphicsLayer {
                         val top = offsetY.value
                         val denom = (maxH - lowestTop).coerceAtLeast(1f)
                         val presence = ((maxH - top) / denom).coerceIn(0f, 1f)
-                        drawRect(Color.Black.copy(alpha = lerp(0.12f, 0.3f, expansionAt(top)) * presence))
+                        alpha = lerp(0.12f, 0.3f, expansionAt(top)) * presence
                     }
+                    .background(Color.Black)
                     .clickable(interactionSource = null, indication = null) { currentOnDismiss() }
             )
 
