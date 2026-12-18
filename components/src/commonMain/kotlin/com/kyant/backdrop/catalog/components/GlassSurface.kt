@@ -260,7 +260,7 @@ internal fun DrawScope.drawGlassFill(surfaceColor: Color, tint: Color, isLightTh
 fun Modifier.liquidGlassPanel(
     shape: () -> Shape,
     containerColor: Color = Color.Unspecified,
-    blurRadius: Dp = 12.dp,
+    blurRadius: Dp = 18.dp,
     refractionHeight: Dp = 16.dp,
     refractionAmount: Dp = 32.dp,
     exportedBackdrop: LayerBackdrop? = null,
@@ -285,7 +285,7 @@ fun Modifier.liquidGlassPanel(
     backdrop: Backdrop,
     shape: () -> Shape,
     containerColor: Color = Color.Unspecified,
-    blurRadius: Dp = 12.dp,
+    blurRadius: Dp = 18.dp,
     refractionHeight: Dp = 16.dp,
     refractionAmount: Dp = 32.dp,
     exportedBackdrop: LayerBackdrop? = null,
@@ -294,7 +294,7 @@ fun Modifier.liquidGlassPanel(
     val glass = LocalLiquidGlassStyle.current
     val isLightTheme = !isGlassDark()
     val surface = if (containerColor.isSpecified) containerColor
-    else if (isLightTheme) Color(0xFFFAFAFA).copy(alpha = 0.6f)
+    else if (isLightTheme) Color(0xFFFAFAFA).copy(alpha = 0.72f)
     else Color.Unspecified
     return drawBackdrop(
         backdrop = backdrop,
@@ -307,11 +307,11 @@ fun Modifier.liquidGlassPanel(
         highlight = highlightStyle?.let { { it } },
         shadow = { Shadow(radius = 40.dp, color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.4f)) },
         exportedBackdrop = exportedBackdrop,
-        resolutionScale = if (blurRadius.value >= 6f) 0.5f else 1f,
+        resolutionScale = if (blurRadius.value >= 6f) 0.25f else 1f,
         onDrawSurface = {
-            // Dark panels (menus, popovers, alerts) measure ~(24, 26, 24) over black on iOS 26.
+            // Dark panels (menus, popovers, alerts) stay near (20, 20, 20) over black while damping bright chips/text behind.
             if (surface.isSpecified) drawRect(surface.copy(alpha = (surface.alpha * glass.opacity).coerceIn(0f, 1f)))
-            else drawDarkGlass(glass.opacity, dim = 0.45f, lift = 0.095f)
+            else drawDarkGlass(glass.opacity, dim = 0.72f, lift = 0.08f)
         }
     )
 }
