@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import kotlin.math.abs
 import kotlin.time.Clock
 
@@ -128,6 +129,8 @@ class DampedDragAnimation(
                 if (velocity != 0f) {
                     launch { velocityAnimation.animateTo(0f, velocityAnimationSpec) }
                 }
+                // Let the value Animatable start updating targetValue before release() inspects it.
+                yield()
                 release()
             }
         }
