@@ -1,6 +1,5 @@
 package com.kyant.backdrop.catalog.components
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -73,39 +72,40 @@ fun LiquidToggle(
             visibilityThreshold = 0.001f,
             initialScale = 1f,
             pressedScale = 1.5f,
-            onDragStarted = {},
+            onDragStarted = {
+                didDrag = false
+                fraction = value
+            },
             onDragStopped = {
-                if (didDrag) {
-                    fraction = if (targetValue >= 0.5f) 1f else 0f
-                    onSelect(fraction == 1f)
-                    didDrag = false
+                val next = if (didDrag) {
+                    if (fraction >= 0.5f) 1f else 0f
                 } else {
-                    fraction = if (selected()) 0f else 1f
-                    onSelect(fraction == 1f)
+                    if (selected()) 0f else 1f
                 }
+                didDrag = false
+                fraction = next
+                animateToValue(next)
+                onSelect(next == 1f)
             },
             onDrag = { _, dragAmount ->
                 if (!didDrag) {
                     didDrag = dragAmount.x != 0f
                 }
-                val delta = dragAmount.x / dragWidth
-                fraction =
-                    if (isLtr) (fraction + delta).fastCoerceIn(0f, 1f)
-                    else (fraction - delta).fastCoerceIn(0f, 1f)
+                if (didDrag) {
+                    val delta = dragAmount.x / dragWidth
+                    fraction =
+                        if (isLtr) (fraction + delta).fastCoerceIn(0f, 1f)
+                        else (fraction - delta).fastCoerceIn(0f, 1f)
+                    updateValue(fraction)
+                }
             }
         )
-    }
-    LaunchedEffect(dampedDragAnimation) {
-        snapshotFlow { fraction }
-            .collectLatest { fraction ->
-                dampedDragAnimation.updateValue(fraction)
-            }
     }
     LaunchedEffect(selected) {
         snapshotFlow { selected() }
             .collectLatest { isSelected ->
                 val target = if (isSelected) 1f else 0f
-                if (target != fraction) {
+                if (target != fraction || (!didDrag && target != dampedDragAnimation.targetValue)) {
                     fraction = target
                     dampedDragAnimation.animateToValue(target)
                 }
@@ -115,7 +115,11 @@ fun LiquidToggle(
     val trackBackdrop = rememberLayerBackdrop()
 
     Box(
-        modifier,
+        modifier
+            .semantics {
+                role = Role.Switch
+            }
+            .then(dampedDragAnimation.modifier),
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
@@ -123,8 +127,8 @@ fun LiquidToggle(
                 .layerBackdrop(trackBackdrop)
                 .clip(Capsule())
                 .drawBehind {
-                    val fraction = dampedDragAnimation.value
-                    drawRect(lerp(trackColor, accentColor, fraction))
+                    val currentFraction = dampedDragAnimation.value
+                    drawRect(lerp(trackColor, accentColor, currentFraction))
                 }
                 .size(64f.dp, 28f.dp)
         )
@@ -132,16 +136,12 @@ fun LiquidToggle(
         Box(
             Modifier
                 .graphicsLayer {
-                    val fraction = dampedDragAnimation.value
+                    val currentFraction = dampedDragAnimation.value
                     val padding = 2f.dp.toPx()
                     translationX =
-                        if (isLtr) lerp(padding, padding + dragWidth, fraction)
-                        else lerp(-padding, -(padding + dragWidth), fraction)
+                        if (isLtr) lerp(padding, padding + dragWidth, currentFraction)
+                        else lerp(-padding, -(padding + dragWidth), currentFraction)
                 }
-                .semantics {
-                    role = Role.Switch
-                }
-                .then(dampedDragAnimation.modifier)
                 .drawBackdrop(
                     backdrop = rememberCombinedBackdrop(
                         backdrop,
