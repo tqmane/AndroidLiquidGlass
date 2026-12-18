@@ -61,6 +61,7 @@ internal sealed interface UIPresentedModal {
         val detents: List<SheetDetent>,
         val prefersGrabberVisible: Boolean,
         val formSheetMaxHeight: Dp,
+        val allowFormSheet: Boolean = true,
         val content: @Composable LiquidSheetScope.() -> Unit,
     ) : UIPresentedModal
 
@@ -129,6 +130,7 @@ class UIViewController private constructor(private val isDetached: Boolean) {
         detents: List<SheetDetent> = listOf(SheetDetent.Medium, SheetDetent.Large),
         prefersGrabberVisible: Boolean = true,
         formSheetMaxHeight: Dp = 635.dp,
+        allowFormSheet: Boolean = true,
         content: @Composable LiquidSheetScope.() -> Unit,
     ) {
         enqueueOrShow(
@@ -138,6 +140,7 @@ class UIViewController private constructor(private val isDetached: Boolean) {
                 detents = detents,
                 prefersGrabberVisible = prefersGrabberVisible,
                 formSheetMaxHeight = formSheetMaxHeight,
+                allowFormSheet = allowFormSheet,
                 content = content,
             )
         )
@@ -237,8 +240,9 @@ class UIViewControllerScope internal constructor(
         detents: List<SheetDetent> = listOf(SheetDetent.Medium, SheetDetent.Large),
         prefersGrabberVisible: Boolean = true,
         formSheetMaxHeight: Dp = 635.dp,
+        allowFormSheet: Boolean = true,
         content: @Composable LiquidSheetScope.() -> Unit,
-    ) = viewController.presentSheet(title, detents, prefersGrabberVisible, formSheetMaxHeight, content)
+    ) = viewController.presentSheet(title, detents, prefersGrabberVisible, formSheetMaxHeight, allowFormSheet, content)
 
     fun dismiss() = viewController.dismiss()
 }
@@ -381,6 +385,7 @@ internal fun BoxScope.UIModalHost(
                 showGrabber = modal.prefersGrabberVisible,
                 title = modal.title,
                 formSheetMaxHeight = modal.formSheetMaxHeight,
+                allowFormSheet = modal.allowFormSheet,
                 content = { CompositionLocalProvider(LocalUISheetScope provides this) { modal.content(this) } },
             )
         }

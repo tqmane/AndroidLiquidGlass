@@ -95,6 +95,9 @@ sealed class SheetDetent {
     }
 }
 
+internal fun shouldUseFormSheet(allowFormSheet: Boolean, maxWidth: Dp): Boolean =
+    allowFormSheet && maxWidth >= 600.dp
+
 /**
  * iOS 26 sheet (`UISheetPresentationController`). At partial detents the sheet floats inset
  * from the screen edges as a Liquid Glass panel; dragging it to the large detent expands it
@@ -103,8 +106,8 @@ sealed class SheetDetent {
  *
  * Place it last inside a full-size [BoxScope] that also contains the content [backdrop] records.
  *
- * On width >= 600dp it is an iPadOS form sheet whose large detent is [formSheetMaxHeight] tall,
- * capped to the safe area; pass [Dp.Infinity] to fill all the height available.
+ * When [allowFormSheet] is true and width >= 600dp it is an iPadOS form sheet whose large detent
+ * is [formSheetMaxHeight] tall, capped to the safe area; pass [Dp.Infinity] to fill all the height available.
  */
 @Composable
 fun BoxScope.LiquidSheet(
@@ -116,6 +119,7 @@ fun BoxScope.LiquidSheet(
     showGrabber: Boolean = true,
     title: String = "Sheet",
     formSheetMaxHeight: Dp = 635.dp,
+    allowFormSheet: Boolean = true,
     highlight: Highlight? = glassPanelHighlight(),
     content: @Composable LiquidSheetScope.() -> Unit,
 ) {
@@ -133,7 +137,7 @@ fun BoxScope.LiquidSheet(
         BoxWithConstraints(Modifier.matchParentSize()) {
             val maxH = constraints.maxHeight.toFloat()
             val usable = (maxH - topInset - bottomInset).coerceAtLeast(0f)
-            val formSheet = maxWidth >= 600.dp
+            val formSheet = shouldUseFormSheet(allowFormSheet, maxWidth)
             val stableContentWidth = if (formSheet) minOf(580.dp, maxWidth) else (maxWidth - 16.dp).coerceAtLeast(0.dp)
             val formHeight = with(density) { 366.dp.toPx() }
             val formMargin = with(density) { 24.dp.toPx() }

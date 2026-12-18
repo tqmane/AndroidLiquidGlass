@@ -16,6 +16,7 @@ import com.kyant.backdrop.catalog.components.safeSliderTrackWidth
 import com.kyant.backdrop.catalog.components.scrubberFraction
 import com.kyant.backdrop.catalog.components.scrubberPositionForX
 import com.kyant.backdrop.catalog.components.segmentCenterFractions
+import com.kyant.backdrop.catalog.components.shouldUseFormSheet
 import com.kyant.backdrop.catalog.components.sliderActiveTrackWidth
 import com.kyant.backdrop.catalog.components.sliderThumbTranslationX
 import com.kyant.backdrop.catalog.components.splitScrollableAndFooterActions
@@ -219,5 +220,17 @@ class UIKitApiTest {
         assertEquals(1.25f, scrubberPositionForX(150f, width = 200, duration = 5f, isRtl = true), 0.001f)
         assertEquals(0.5f, scrubberFraction(2.5f, 5f), 0.001f)
         assertEquals(0f, scrubberFraction(1f, 0f))
+    }
+
+    @Test
+    fun liquidSheetRespectsAllowFormSheetFlag() {
+        assertFalse(shouldUseFormSheet(allowFormSheet = true, maxWidth = 599.dp))
+        assertTrue(shouldUseFormSheet(allowFormSheet = true, maxWidth = 600.dp))
+        assertFalse(shouldUseFormSheet(allowFormSheet = false, maxWidth = 1000.dp))
+
+        val controller = UIViewController()
+        controller.presentSheet(title = "Actions", allowFormSheet = false) {}
+        val modal = controller.activeModal as UIPresentedModal.Sheet
+        assertFalse(modal.allowFormSheet)
     }
 }
