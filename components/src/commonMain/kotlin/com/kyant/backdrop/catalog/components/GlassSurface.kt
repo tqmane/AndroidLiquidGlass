@@ -265,6 +265,7 @@ fun Modifier.liquidGlassPanel(
     refractionAmount: Dp = 32.dp,
     exportedBackdrop: LayerBackdrop? = null,
     highlightStyle: Highlight? = glassPanelHighlight(),
+    layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
 ): Modifier = liquidGlassPanel(
     backdrop = LocalGlassBackdrop.current,
     shape = shape,
@@ -274,6 +275,7 @@ fun Modifier.liquidGlassPanel(
     refractionAmount = refractionAmount,
     exportedBackdrop = exportedBackdrop,
     highlightStyle = highlightStyle,
+    layerBlock = layerBlock,
 )
 
 /**
@@ -290,6 +292,7 @@ fun Modifier.liquidGlassPanel(
     refractionAmount: Dp = 32.dp,
     exportedBackdrop: LayerBackdrop? = null,
     highlightStyle: Highlight? = glassPanelHighlight(),
+    layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
 ): Modifier {
     val glass = LocalLiquidGlassStyle.current
     val isLightTheme = !isGlassDark()
@@ -306,6 +309,7 @@ fun Modifier.liquidGlassPanel(
         },
         highlight = highlightStyle?.let { { it } },
         shadow = { Shadow(radius = 40.dp, color = Color.Black.copy(alpha = if (isLightTheme) 0.14f else 0.4f)) },
+        layerBlock = layerBlock,
         exportedBackdrop = exportedBackdrop,
         resolutionScale = if (blurRadius.value >= 6f) 0.25f else 1f,
         onDrawSurface = {

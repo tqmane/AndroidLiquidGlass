@@ -202,7 +202,9 @@ fun BoxScope.LiquidGlassPopup(
     dim: Boolean = false,
     paneTitle: String = "Menu",
     content: @Composable ColumnScope.(panelBackdrop: Backdrop) -> Unit,
-) = LiquidGlassPopupFrame(visible, onDismissRequest, backdrop, alignment, modifier, offset, transformOrigin, cornerRadius, dim, paneTitle, true, content = content)
+) = LiquidGlassPopupFrame(visible, onDismissRequest, backdrop, alignment, modifier, offset, transformOrigin, cornerRadius, dim, paneTitle, true) { panelBackdrop, _ ->
+    content(panelBackdrop)
+}
 
 /** [LiquidGlassPopup] whose panel glass is drawn by [content] itself when [glass] is false (stacked menus). */
 @Composable
@@ -219,7 +221,7 @@ internal fun BoxScope.LiquidGlassPopupFrame(
     paneTitle: String,
     glass: Boolean,
     overlay: (@Composable BoxScope.(progress: () -> Float) -> Unit)? = null,
-    content: @Composable ColumnScope.(panelBackdrop: Backdrop) -> Unit,
+    content: @Composable ColumnScope.(panelBackdrop: Backdrop, panelLayer: GraphicsLayerScope.() -> Unit) -> Unit,
 ) {
     BackHandler(visible) { onDismissRequest() }
     val panelBackdrop = rememberLayerBackdrop()
@@ -237,6 +239,15 @@ internal fun BoxScope.LiquidGlassPopupFrame(
         }
         if (!shown && !visible) return
 
+        val panelLayer: GraphicsLayerScope.() -> Unit = {
+            val p = progress.value
+            if (p < 0.999f) this.transformOrigin = transformOrigin
+            scaleX = lerp(0.3f, 1f, p)
+            scaleY = lerp(0.2f, 1f, p)
+            alpha = p.coerceIn(0f, 1f)
+            // Per-draw alpha: an offscreen alpha layer drops the glass outline clip and flashes a rectangle.
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        }
         Box(
             Modifier
                 .matchParentSize()
@@ -259,29 +270,25 @@ internal fun BoxScope.LiquidGlassPopupFrame(
                     this.paneTitle = paneTitle
                     dismiss { onDismissRequest(); true }
                 }
-                .graphicsLayer {
-                    val p = progress.value
-                    this.transformOrigin = transformOrigin
-                    scaleX = lerp(0.3f, 1f, p)
-                    scaleY = lerp(0.2f, 1f, p)
-                    alpha = p.coerceIn(0f, 1f)
-                    // Per-draw alpha: an offscreen alpha layer drops the glass outline clip and flashes a rectangle.
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                }
                 // Without frame glass each menu level consumes its own taps, so the empty corners still dismiss.
                 .then(
                     if (glass) Modifier
-                        .liquidGlassPanel(backdrop, { RoundedRectangle(cornerRadius) }, exportedBackdrop = panelBackdrop)
+                        .liquidGlassPanel(
+                            backdrop = backdrop,
+                            shape = { RoundedRectangle(cornerRadius) },
+                            exportedBackdrop = panelBackdrop,
+                            layerBlock = panelLayer,
+                        )
                         .clickable(interactionSource = null, indication = null) {}
                     else Modifier
                 )
         ) {
             if (glass) {
                 CompositionLocalProvider(LocalGlassBackdrop provides panelBackdrop) {
-                    content(panelBackdrop)
+                    content(panelBackdrop, panelLayer)
                 }
             } else {
-                content(panelBackdrop)
+                content(panelBackdrop, panelLayer)
             }
         }
         overlay?.invoke(this) { progress.value }
@@ -323,8 +330,8 @@ fun BoxScope.LiquidMenu(
         overlay = if (cascade) { progress ->
             CascadeSubmenus(submenus, onDismissRequest, icons, checkmarkPlacement, backdrop, 26.dp, width, progress)
         } else null,
-    ) {
-        StackedMenuContent(entries, header, onDismissRequest, icons, checkmarkPlacement, backdrop, 26.dp, submenus, cascade)
+    ) { _, panelLayer ->
+        StackedMenuContent(entries, header, onDismissRequest, icons, checkmarkPlacement, backdrop, 26.dp, submenus, cascade, panelLayer)
     }
 }
 
@@ -345,13 +352,14 @@ internal fun StackedMenuContent(
     cornerRadius: Dp,
     submenus: SubmenuStack = remember { SubmenuStack() },
     cascade: Boolean = false,
+    panelLayer: GraphicsLayerScope.() -> Unit = {},
 ) {
     val stack = submenus.levels
     val rows = submenus.rows
     BackHandler(stack.isNotEmpty()) { submenus.closeFrom(stack.lastIndex) }
     val rowModifier: (MenuEntry.Submenu) -> Modifier = { sub -> Modifier.onGloballyPositioned { rows[sub] = it } }
     if (cascade) {
-        MenuLevel(false, {}, backdrop, cornerRadius, Modifier.onGloballyPositioned { submenus.base = it }) {
+        MenuLevel(false, {}, backdrop, cornerRadius, Modifier.onGloballyPositioned { submenus.base = it }, layer = panelLayer) {
             if (header != null) MenuSectionTitle(header)
             MenuEntries(
                 entries, onDismissRequest, icons, checkmarkPlacement, sectionAfterHeader = header != null, rowModifier,
@@ -370,7 +378,7 @@ internal fun StackedMenuContent(
     }
     Layout(
         content = {
-            MenuLevel(stack.isNotEmpty(), { submenus.closeFrom(stack.lastIndex) }, backdrop, cornerRadius) {
+            MenuLevel(stack.isNotEmpty(), { submenus.closeFrom(stack.lastIndex) }, backdrop, cornerRadius, layer = panelLayer) {
                 if (header != null) MenuSectionTitle(header)
                 MenuEntries(entries, onDismissRequest, icons, checkmarkPlacement, sectionAfterHeader = header != null, rowModifier, open)
             }
@@ -378,7 +386,7 @@ internal fun StackedMenuContent(
                 key(level, sub) {
                     val appear = remember { Animatable(0f) }
                     submenus.appear[sub] = appear
-                    SubmenuPanel(level < stack.lastIndex, { submenus.closeFrom(level) }, backdrop, cornerRadius, appear) {
+                    SubmenuPanel(level < stack.lastIndex, { submenus.closeFrom(level) }, backdrop, cornerRadius, appear, panelLayer) {
                         MenuRow(
                             title = sub.title,
                             icon = sub.icon,
@@ -453,6 +461,7 @@ private fun BoxScope.CascadeSubmenus(
 ) {
     val levels = submenus.levels
     var overlay by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val origins = remember { HashMap<MenuEntry.Submenu, TransformOrigin>() }
     val rowModifier: (MenuEntry.Submenu) -> Modifier = { sub -> Modifier.onGloballyPositioned { submenus.rows[sub] = it } }
     Layout(
         content = {
@@ -461,7 +470,21 @@ private fun BoxScope.CascadeSubmenus(
                     val appear = remember { Animatable(0f) }
                     submenus.appear[sub] = appear
                     LaunchedEffect(Unit) { appear.animateTo(1f, spring(0.86f, 600f)) }
-                    MenuLevel(false, {}, backdrop, cornerRadius, Modifier.semantics { paneTitle = sub.title }) {
+                    MenuLevel(
+                        covered = false,
+                        onUncover = {},
+                        backdrop = backdrop,
+                        cornerRadius = cornerRadius,
+                        modifier = Modifier.semantics { paneTitle = sub.title },
+                        layer = {
+                            val p = appear.value
+                            transformOrigin = origins[sub] ?: TransformOrigin.Center
+                            scaleX = lerp(0.6f, 1f, p)
+                            scaleY = lerp(0.3f, 1f, p)
+                            alpha = p.coerceIn(0f, 1f) * progress().coerceIn(0f, 1f)
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        },
+                    ) {
                         MenuEntries(
                             sub.entries, onDismissRequest, icons, checkmarkPlacement, submenuRowModifier = rowModifier,
                             onOpenSubmenu = { submenus.open(level + 1, it) }, highlightedSubmenu = levels.getOrNull(level + 1)
@@ -500,16 +523,8 @@ private fun BoxScope.CascadeSubmenus(
                 // With no room on either side the panel would cover its parent, so it opens below the opening row.
                 val top = if (beside) row.top.roundToInt() - inset else row.bottom.roundToInt()
                 val y = top.coerceIn(margin, (maxH - panel.height - margin).coerceAtLeast(margin))
-                val origin = TransformOrigin(if (toLeft) 1f else 0f, ((row.center.y - y) / panel.height).coerceIn(0f, 1f))
-                val appear = submenus.appear[sub]
-                panel.placeWithLayer(x, y) {
-                    val p = appear?.value ?: 1f
-                    transformOrigin = origin
-                    scaleX = lerp(0.6f, 1f, p)
-                    scaleY = lerp(0.3f, 1f, p)
-                    alpha = p.coerceIn(0f, 1f) * progress().coerceIn(0f, 1f)
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                }
+                origins[sub] = TransformOrigin(if (toLeft) 1f else 0f, ((row.center.y - y) / panel.height).coerceIn(0f, 1f))
+                panel.place(x, y)
                 parent = Rect(x.toFloat(), y.toFloat(), (x + panel.width).toFloat(), (y + panel.height).toFloat())
             }
         }
@@ -529,13 +544,17 @@ private val MenuLevelPadding = 8.dp
 @Composable
 private fun Modifier.menuLevelGlass(covered: Boolean, backdrop: Backdrop, cornerRadius: Dp, layer: GraphicsLayerScope.() -> Unit = {}): Modifier {
     val cover by animateFloatAsState(if (covered) 1f else 0f, spring(0.9f, 500f))
-    return graphicsLayer {
-        layer()
-        val s = lerp(1f, 0.97f, cover)
-        scaleX *= s
-        scaleY *= s
-        compositingStrategy = CompositingStrategy.ModulateAlpha
-    }.liquidGlassPanel(backdrop, { RoundedRectangle(cornerRadius) })
+    return liquidGlassPanel(
+        backdrop = backdrop,
+        shape = { RoundedRectangle(cornerRadius) },
+        layerBlock = {
+            layer()
+            val s = lerp(1f, 0.97f, cover)
+            scaleX *= s
+            scaleY *= s
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        },
+    )
 }
 
 @Composable
@@ -561,9 +580,10 @@ private fun MenuLevel(
     backdrop: Backdrop,
     cornerRadius: Dp,
     modifier: Modifier = Modifier,
+    layer: GraphicsLayerScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(modifier.menuLevelGlass(covered, backdrop, cornerRadius).clickable(interactionSource = null, indication = null) {}) {
+    Box(modifier.menuLevelGlass(covered, backdrop, cornerRadius, layer).clickable(interactionSource = null, indication = null) {}) {
         MenuLevelRows(covered, onUncover, content)
     }
 }
@@ -575,17 +595,19 @@ private fun SubmenuPanel(
     backdrop: Backdrop,
     cornerRadius: Dp,
     appear: Animatable<Float, AnimationVector1D>,
+    panelLayer: GraphicsLayerScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(0.82f, 520f)) }
     Box(
         Modifier
             .menuLevelGlass(covered, backdrop, cornerRadius) {
+                panelLayer()
                 val p = appear.value
-                transformOrigin = TransformOrigin(0.5f, 0f)
-                scaleX = lerp(0.94f, 1f, p)
-                scaleY = lerp(0.8f, 1f, p)
-                alpha = p.coerceIn(0f, 1f)
+                if (p < 0.999f) transformOrigin = TransformOrigin(0.5f, 0f)
+                scaleX *= lerp(0.94f, 1f, p)
+                scaleY *= lerp(0.8f, 1f, p)
+                alpha *= p.coerceIn(0f, 1f)
             }
             .clickable(interactionSource = null, indication = null) {}
     ) {

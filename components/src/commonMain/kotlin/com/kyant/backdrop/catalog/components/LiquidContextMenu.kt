@@ -264,16 +264,25 @@ fun BoxScope.LiquidContextMenu(
                     }
                     .onGloballyPositioned { menuHeight = it.size.height }
                     .width(250.dp)
-                    .graphicsLayer {
-                        transformOrigin = TransformOrigin(0.1f, 0f)
-                        scaleX = lerp(0.3f, 1f, p)
-                        scaleY = lerp(0.2f, 1f, p)
-                        alpha = p.coerceIn(0f, 1f)
+            ) {
+                StackedMenuContent(
+                    entries = entries,
+                    header = null,
+                    onDismissRequest = onDismissRequest,
+                    icons = icons,
+                    checkmarkPlacement = checkmarkPlacement,
+                    backdrop = backdrop,
+                    cornerRadius = 26.dp,
+                    panelLayer = {
+                        val lp = progress.value
+                        if (lp < 0.999f) transformOrigin = TransformOrigin(0.1f, 0f)
+                        scaleX = lerp(0.3f, 1f, lp)
+                        scaleY = lerp(0.2f, 1f, lp)
+                        alpha = lp.coerceIn(0f, 1f)
                         // Per-draw alpha: an offscreen alpha layer drops the glass outline clip and flashes a rectangle.
                         compositingStrategy = CompositingStrategy.ModulateAlpha
-                    }
-            ) {
-                StackedMenuContent(entries, null, onDismissRequest, icons, checkmarkPlacement, backdrop, 26.dp)
+                    },
+                )
             }
         }
     }

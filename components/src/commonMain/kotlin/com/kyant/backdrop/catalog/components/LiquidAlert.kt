@@ -203,16 +203,21 @@ fun BoxScope.LiquidAlert(
                             dismiss { onDismissRequest(); true }
                         }
                     }
-                    .graphicsLayer {
-                        // iOS 26: shrinks in from 1.08 while fading in, and shrinks slightly away while fading out.
-                        val s = if (visible) lerp(1.08f, 1f, p) else lerp(0.94f, 1f, p)
-                        scaleX = s
-                        scaleY = s
-                        alpha = p.coerceIn(0f, 1f)
-                        // Per-draw alpha: an offscreen alpha layer drops the glass outline clip and flashes a rectangle.
-                        compositingStrategy = CompositingStrategy.ModulateAlpha
-                    }
-                    .liquidGlassPanel(backdrop, { RoundedRectangle(34.dp) }, exportedBackdrop = panelBackdrop)
+                    .liquidGlassPanel(
+                        backdrop = backdrop,
+                        shape = { RoundedRectangle(34.dp) },
+                        exportedBackdrop = panelBackdrop,
+                        layerBlock = {
+                            // iOS 26: shrinks in from 1.08 while fading in, and shrinks slightly away while fading out.
+                            val lp = progress.value
+                            val s = if (visible) lerp(1.08f, 1f, lp) else lerp(0.94f, 1f, lp)
+                            scaleX = s
+                            scaleY = s
+                            alpha = lp.coerceIn(0f, 1f)
+                            // Per-draw alpha: an offscreen alpha layer drops the glass outline clip and flashes a rectangle.
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        },
+                    )
                     .clickable(interactionSource = null, indication = null) {}
                     .padding(horizontal = 16.dp, vertical = 16.dp)
             ) {
@@ -463,23 +468,28 @@ fun BoxScope.LiquidActionSheet(
                         dismiss { onDismissRequest(); true }
                     }
                 }
-                .graphicsLayer {
-                    // iOS 26: an anchored dialog grows out of its anchor (~0.45 -> 1); the others shrink in from
-                    // slightly larger (1.1 on iPhone, 1.08 centered on iPad). All fade out at scale 0.94.
-                    val s = when {
-                        !visible -> lerp(0.94f, 1f, p)
-                        anchored -> lerp(0.45f, 1f, p)
-                        regular -> lerp(1.08f, 1f, p)
-                        else -> lerp(1.1f, 1f, p)
-                    }
-                    scaleX = s
-                    scaleY = s
-                    if (anchored) transformOrigin = TransformOrigin(0.5f, if (above) 1f else 0f)
-                    alpha = p.coerceIn(0f, 1f)
-                    // Per-draw alpha: an offscreen alpha layer drops the glass outline clip and flashes a rectangle.
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                }
-                .liquidGlassPanel(backdrop, { RoundedRectangle(34.dp) }, exportedBackdrop = panelBackdrop)
+                .liquidGlassPanel(
+                    backdrop = backdrop,
+                    shape = { RoundedRectangle(34.dp) },
+                    exportedBackdrop = panelBackdrop,
+                    layerBlock = {
+                        // iOS 26: an anchored dialog grows out of its anchor (~0.45 -> 1); the others shrink in from
+                        // slightly larger (1.1 on iPhone, 1.08 centered on iPad). All fade out at scale 0.94.
+                        val lp = progress.value
+                        val s = when {
+                            !visible -> lerp(0.94f, 1f, lp)
+                            anchored -> lerp(0.45f, 1f, lp)
+                            regular -> lerp(1.08f, 1f, lp)
+                            else -> lerp(1.1f, 1f, lp)
+                        }
+                        scaleX = s
+                        scaleY = s
+                        if (anchored) transformOrigin = TransformOrigin(0.5f, if (above) 1f else 0f)
+                        alpha = lp.coerceIn(0f, 1f)
+                        // Per-draw alpha: an offscreen alpha layer drops the glass outline clip and flashes a rectangle.
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    },
+                )
                 .clickable(interactionSource = null, indication = null) {}
                 .padding(16.dp)
         ) {
