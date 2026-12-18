@@ -8,10 +8,16 @@ import com.kyant.backdrop.catalog.components.CheckmarkPlacement
 import com.kyant.backdrop.catalog.components.GlassIcons
 import com.kyant.backdrop.catalog.components.MenuEntry
 import com.kyant.backdrop.catalog.components.SegmentSizing
+import com.kyant.backdrop.catalog.components.VideoPlayerState
 import com.kyant.backdrop.catalog.components.apportionSegmentWidths
 import com.kyant.backdrop.catalog.components.interpolatedSegmentWidth
 import com.kyant.backdrop.catalog.components.nearestEnabledSegmentIndex
+import com.kyant.backdrop.catalog.components.safeSliderTrackWidth
+import com.kyant.backdrop.catalog.components.scrubberFraction
+import com.kyant.backdrop.catalog.components.scrubberPositionForX
 import com.kyant.backdrop.catalog.components.segmentCenterFractions
+import com.kyant.backdrop.catalog.components.sliderActiveTrackWidth
+import com.kyant.backdrop.catalog.components.sliderThumbTranslationX
 import com.kyant.backdrop.catalog.components.splitScrollableAndFooterActions
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -187,5 +193,31 @@ class UIKitApiTest {
             14.dp,
             (UICornerConfiguration.containerConcentric(minimum = 14.dp, inset = 8.dp) as UICornerConfiguration.ContainerConcentric).minimum,
         )
+    }
+
+    @Test
+    fun liquidSliderLayoutHelpersStayBoundedOnInfinityOrZeroWidth() {
+        val unbounded = safeSliderTrackWidth(maxWidth = Int.MAX_VALUE, hasBoundedWidth = false, placeableWidth = 0)
+        assertEquals(0, unbounded)
+        assertEquals(0, sliderActiveTrackWidth(unbounded, 0.5f))
+        assertEquals(0, sliderActiveTrackWidth(600, Float.NaN))
+        assertEquals(600, sliderActiveTrackWidth(600, 3.5f))
+        assertEquals(0, sliderActiveTrackWidth(600, -1f))
+        assertTrue(sliderThumbTranslationX(trackWidth = 0, thumbWidth = 94f, progress = 0.25f, isLtr = true).isFinite())
+    }
+
+    @Test
+    fun videoScrubberAndStateSeekHandleInvalidRangesAndRtlSafely() {
+        val player = VideoPlayerState(duration = -1f)
+        player.seek(5f)
+        assertEquals(0f, player.position)
+        player.duration = 5f
+        player.seek(Float.NaN)
+        assertEquals(0f, player.position)
+        assertEquals(0f, scrubberPositionForX(100f, width = 0, duration = 5f, isRtl = false))
+        assertEquals(2.5f, scrubberPositionForX(100f, width = 200, duration = 5f, isRtl = false), 0.001f)
+        assertEquals(1.25f, scrubberPositionForX(150f, width = 200, duration = 5f, isRtl = true), 0.001f)
+        assertEquals(0.5f, scrubberFraction(2.5f, 5f), 0.001f)
+        assertEquals(0f, scrubberFraction(1f, 0f))
     }
 }

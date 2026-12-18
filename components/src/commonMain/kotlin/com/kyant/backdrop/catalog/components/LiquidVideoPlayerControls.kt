@@ -89,7 +89,8 @@ class VideoPlayerState(duration: Float, playing: Boolean = false) {
     var scrubbing by mutableStateOf(false)
 
     fun seek(seconds: Float) {
-        position = seconds.coerceIn(0f, duration)
+        val maxDuration = duration.coerceAtLeast(0f)
+        position = if (seconds.isFinite()) seconds.coerceIn(0f, maxDuration) else 0f
     }
 
     fun skip(seconds: Float) = seek(position + seconds)
@@ -391,37 +392,61 @@ private fun SkipButton(icon: ImageVector, description: String, interval: Float, 
     }
 }
 
+internal fun scrubberPositionForX(x: Float, width: Int, duration: Float, isRtl: Boolean): Float {
+    if (width <= 0 || !duration.isFinite() || duration <= 0f || !x.isFinite()) return 0f
+    val raw = (x / width.toFloat()).coerceIn(0f, 1f)
+    val fraction = if (isRtl) 1f - raw else raw
+    return fraction * duration
+}
+
+internal fun scrubberFraction(position: Float, duration: Float): Float {
+    if (!position.isFinite() || !duration.isFinite() || duration <= 0f) return 0f
+    return (position / duration).coerceIn(0f, 1f)
+}
+
 /** Video scrubber track: thin capsule that thickens while dragged; tap or drag to seek. */
 @Composable
 fun LiquidScrubber(state: VideoPlayerState, modifier: Modifier = Modifier, thickness: Dp = 6.dp, onInteraction: () -> Unit = {}) {
     val thickness by animateFloatAsState(if (state.scrubbing) thickness.value * 1.5f else thickness.value)
     val currentOnInteraction by rememberUpdatedState(onInteraction)
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val maxDuration = state.duration.coerceAtLeast(0f)
     Canvas(
         modifier
             .height(24.dp)
             .semantics {
                 contentDescription = "Playback position"
-                progressBarRangeInfo = ProgressBarRangeInfo(state.position, 0f..state.duration)
-                setProgress { state.seek(it); true }
+                progressBarRangeInfo = ProgressBarRangeInfo(state.position.coerceIn(0f, maxDuration), 0f..maxDuration)
+                setProgress { state.seek(it); currentOnInteraction(); true }
             }
-            .pointerInput(state) {
-                detectTapGestures { state.seek(it.x / size.width * state.duration); currentOnInteraction() }
+            .pointerInput(state, isRtl) {
+                detectTapGestures {
+                    state.seek(scrubberPositionForX(it.x, size.width, state.duration, isRtl))
+                    currentOnInteraction()
+                }
             }
-            .pointerInput(state) {
+            .pointerInput(state, isRtl) {
                 detectDragGestures(
-                    onDragStart = { state.scrubbing = true; state.seek(it.x / size.width * state.duration) },
+                    onDragStart = {
+                        state.scrubbing = true
+                        state.seek(scrubberPositionForX(it.x, size.width, state.duration, isRtl))
+                    },
                     onDragEnd = { state.scrubbing = false; currentOnInteraction() },
                     onDragCancel = { state.scrubbing = false },
                 ) { change, _ ->
-                    state.seek(change.position.x / size.width * state.duration)
+                    state.seek(scrubberPositionForX(change.position.x, size.width, state.duration, isRtl))
                 }
             }
     ) {
         val h = thickness.dp.toPx()
         val top = (size.height - h) / 2f
-        val fraction = if (state.duration > 0f) state.position / state.duration else 0f
+        val fraction = scrubberFraction(state.position, state.duration)
         drawRoundRect(Color.White.copy(alpha = 0.3f), Offset(0f, top), Size(size.width, h), CornerRadius(h / 2f))
-        drawRoundRect(Color.White.copy(alpha = 0.92f), Offset(0f, top), Size(size.width * fraction, h), CornerRadius(h / 2f))
+        if (fraction > 0f) {
+            val activeWidth = (size.width * fraction).coerceIn(0f, size.width)
+            val activeLeft = if (isRtl) size.width - activeWidth else 0f
+            drawRoundRect(Color.White.copy(alpha = 0.92f), Offset(activeLeft, top), Size(activeWidth, h), CornerRadius(h / 2f))
+        }
     }
 }
 

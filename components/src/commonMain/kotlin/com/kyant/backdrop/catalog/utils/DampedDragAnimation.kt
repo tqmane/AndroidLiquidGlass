@@ -47,8 +47,19 @@ class DampedDragAnimation(
     private val releaseScaleAnimationSpec =
         spring(0.8f, 700f, 0.001f)
 
+    private val span: Float get() = valueRange.endInclusive - valueRange.start
+
+    private fun coerceInRange(value: Float): Float {
+        val s = span
+        return if (s > 0f && s.isFinite()) {
+            if (value.isFinite()) value.coerceIn(valueRange) else valueRange.start
+        } else {
+            valueRange.start
+        }
+    }
+
     private val valueAnimation =
-        Animatable(initialValue, visibilityThreshold)
+        Animatable(coerceInRange(initialValue), visibilityThreshold)
     private val velocityAnimation =
         Animatable(0f, 5f)
     private val pressProgressAnimation =
@@ -63,7 +74,13 @@ class DampedDragAnimation(
     private val velocityTracker = VelocityTracker()
 
     val value: Float get() = valueAnimation.value
-    val progress: Float get() = (value - valueRange.start) / (valueRange.endInclusive - valueRange.start)
+    val progress: Float
+        get() {
+            val s = span
+            if (s <= 0f || !s.isFinite()) return 0f
+            val raw = (value - valueRange.start) / s
+            return if (raw.isFinite()) raw.coerceIn(0f, 1f) else 0f
+        }
     val targetValue: Float get() = valueAnimation.targetValue
     val pressProgress: Float get() = pressProgressAnimation.value
     val scaleX: Float get() = scaleXAnimation.value
@@ -102,7 +119,8 @@ class DampedDragAnimation(
         animationScope.launch {
             awaitFrame()
             if (value != targetValue) {
-                val threshold = (valueRange.endInclusive - valueRange.start) * 0.025f
+                val s = span
+                val threshold = if (s > 0f && s.isFinite()) s * 0.025f else 0.001f
                 snapshotFlow { valueAnimation.value }
                     .filter { abs(it - valueAnimation.targetValue) < threshold }
                     .first()
@@ -114,17 +132,19 @@ class DampedDragAnimation(
     }
 
     fun updateValue(value: Float) {
-        val targetValue = value.coerceIn(valueRange)
+        if (!value.isFinite()) return
+        val targetValue = coerceInRange(value)
         animationScope.launch {
             launch { valueAnimation.animateTo(targetValue, valueAnimationSpec) { updateVelocity() } }
         }
     }
 
     fun animateToValue(value: Float) {
+        if (!value.isFinite()) return
         animationScope.launch {
             mutatorMutex.mutate {
                 press()
-                val targetValue = value.coerceIn(valueRange)
+                val targetValue = coerceInRange(value)
                 launch { valueAnimation.animateTo(targetValue, tapValueAnimationSpec) }
                 if (velocity != 0f) {
                     launch { velocityAnimation.animateTo(0f, velocityAnimationSpec) }
@@ -141,7 +161,9 @@ class DampedDragAnimation(
             Clock.System.now().toEpochMilliseconds(),
             Offset(value, 0f)
         )
-        val targetVelocity = velocityTracker.calculateVelocity().x / (valueRange.endInclusive - valueRange.start)
+        val s = span
+        val targetVelocity = if (s > 0f && s.isFinite()) velocityTracker.calculateVelocity().x / s else 0f
+        if (!targetVelocity.isFinite()) return
         animationScope.launch { velocityAnimation.animateTo(targetVelocity, velocityAnimationSpec) }
     }
 }

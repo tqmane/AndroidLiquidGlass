@@ -67,42 +67,51 @@ fun LiquidSlider(
         modifier.fillMaxWidth(),
         contentAlignment = Alignment.CenterStart
     ) {
-        val trackWidth = constraints.maxWidth
+        val trackWidth = if (constraints.hasBoundedWidth) constraints.maxWidth.coerceAtLeast(0) else 0
+        val safeValueRange = if (valueRange.endInclusive > valueRange.start) {
+            valueRange
+        } else {
+            valueRange.start..(valueRange.start + 1f)
+        }
+        val safeThreshold = visibilityThreshold.takeIf { it.isFinite() && it > 0f } ?: 0.001f
 
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val animationScope = rememberCoroutineScope()
         var didDrag by remember { mutableStateOf(false) }
-        val dampedDragAnimation = remember(animationScope, trackWidth) {
+        val dampedDragAnimation = remember(animationScope, trackWidth, safeValueRange, safeThreshold) {
             DampedDragAnimation(
                 animationScope = animationScope,
-                initialValue = value(),
-                valueRange = valueRange,
-                visibilityThreshold = visibilityThreshold,
+                initialValue = value().let { if (it.isFinite()) it.coerceIn(safeValueRange) else safeValueRange.start },
+                valueRange = safeValueRange,
+                visibilityThreshold = safeThreshold,
                 initialScale = 1f,
                 pressedScale = 1.5f,
                 onDragStarted = {},
                 onDragStopped = {
                     if (didDrag) {
-                        onValueChange(targetValue)
+                        onValueChange(targetValue.coerceIn(safeValueRange))
                     }
                 },
                 onDrag = { _, dragAmount ->
+                    if (trackWidth <= 0) return@DampedDragAnimation
                     if (!didDrag) {
                         didDrag = dragAmount.x != 0f
                     }
-                    val delta = (valueRange.endInclusive - valueRange.start) * (dragAmount.x / trackWidth)
+                    val delta = (safeValueRange.endInclusive - safeValueRange.start) * (dragAmount.x / trackWidth)
+                    if (!delta.isFinite()) return@DampedDragAnimation
                     onValueChange(
-                        if (isLtr) (targetValue + delta).coerceIn(valueRange)
-                        else (targetValue - delta).coerceIn(valueRange)
+                        if (isLtr) (targetValue + delta).coerceIn(safeValueRange)
+                        else (targetValue - delta).coerceIn(safeValueRange)
                     )
                 }
             )
         }
-        LaunchedEffect(dampedDragAnimation) {
+        LaunchedEffect(dampedDragAnimation, safeValueRange) {
             snapshotFlow { value() }
                 .collectLatest { value ->
-                    if (dampedDragAnimation.targetValue != value) {
-                        dampedDragAnimation.updateValue(value)
+                    val clamped = if (value.isFinite()) value.coerceIn(safeValueRange) else safeValueRange.start
+                    if (dampedDragAnimation.targetValue != clamped) {
+                        dampedDragAnimation.updateValue(clamped)
                     }
                 }
         }
@@ -112,13 +121,15 @@ fun LiquidSlider(
                 Modifier
                     .clip(Capsule())
                     .background(trackColor)
-                    .pointerInput(animationScope, trackWidth) {
+                    .pointerInput(animationScope, trackWidth, safeValueRange) {
                         detectTapGestures { position ->
-                            val delta = (valueRange.endInclusive - valueRange.start) * (position.x / trackWidth)
+                            if (trackWidth <= 0) return@detectTapGestures
+                            val delta = (safeValueRange.endInclusive - safeValueRange.start) * (position.x / trackWidth)
+                            if (!delta.isFinite()) return@detectTapGestures
                             val targetValue =
-                                (if (isLtr) valueRange.start + delta
-                                else valueRange.endInclusive - delta)
-                                    .coerceIn(valueRange)
+                                (if (isLtr) safeValueRange.start + delta
+                                else safeValueRange.endInclusive - delta)
+                                    .coerceIn(safeValueRange)
                             dampedDragAnimation.animateToValue(targetValue)
                             onValueChange(targetValue)
                         }
@@ -134,7 +145,12 @@ fun LiquidSlider(
                     .height(6f.dp)
                     .layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints)
-                        val width = (constraints.maxWidth * dampedDragAnimation.progress).fastRoundToInt()
+                        val maxTrackWidth = safeSliderTrackWidth(
+                            maxWidth = constraints.maxWidth,
+                            hasBoundedWidth = constraints.hasBoundedWidth,
+                            placeableWidth = placeable.width,
+                        )
+                        val width = sliderActiveTrackWidth(maxTrackWidth, dampedDragAnimation.progress)
                         layout(width, placeable.height) {
                             placeable.place(0, 0)
                         }
@@ -145,9 +161,12 @@ fun LiquidSlider(
         Box(
             Modifier
                 .graphicsLayer {
-                    translationX =
-                        (-size.width / 2f + trackWidth * dampedDragAnimation.progress)
-                            .fastCoerceIn(-size.width / 4f, trackWidth - size.width * 3f / 4f) * if (isLtr) 1f else -1f
+                    translationX = sliderThumbTranslationX(
+                        trackWidth = trackWidth,
+                        thumbWidth = size.width,
+                        progress = dampedDragAnimation.progress,
+                        isLtr = isLtr,
+                    )
                 }
                 .then(dampedDragAnimation.modifier)
                 .drawBackdrop(
@@ -208,4 +227,20 @@ fun LiquidSlider(
                 .size(40f.dp, 24f.dp)
         )
     }
+}
+
+internal fun safeSliderTrackWidth(maxWidth: Int, hasBoundedWidth: Boolean, placeableWidth: Int): Int =
+    if (hasBoundedWidth) maxWidth.coerceAtLeast(0) else placeableWidth.coerceAtLeast(0)
+
+internal fun sliderActiveTrackWidth(trackWidth: Int, progress: Float): Int {
+    if (trackWidth <= 0 || !progress.isFinite()) return 0
+    return (trackWidth * progress.coerceIn(0f, 1f)).fastRoundToInt().coerceIn(0, trackWidth)
+}
+
+internal fun sliderThumbTranslationX(trackWidth: Int, thumbWidth: Float, progress: Float, isLtr: Boolean): Float {
+    val safeProgress = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+    val minOffset = -thumbWidth / 4f
+    val maxOffset = (trackWidth - thumbWidth * 3f / 4f).coerceAtLeast(minOffset)
+    return ((-thumbWidth / 2f + trackWidth * safeProgress).coerceIn(minOffset, maxOffset)) *
+        if (isLtr) 1f else -1f
 }
