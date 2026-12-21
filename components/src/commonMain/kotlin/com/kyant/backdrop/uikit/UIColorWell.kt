@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -446,18 +447,19 @@ private fun ColorChannelSlider(
         1 -> color.copy(green = 1f)
         else -> color.copy(blue = 1f)
     }
+    val currentOnValueChange = rememberUpdatedState(onValueChange)
     Canvas(
         modifier
             .height(32.dp)
-            .pointerInput(channel, color) {
-                detectTapGestures { onValueChange((it.x / size.width).coerceIn(0f, 1f)) }
+            .pointerInput(channel) {
+                detectTapGestures { currentOnValueChange.value((it.x / size.width).coerceIn(0f, 1f)) }
             }
-            .pointerInput(channel, color) {
+            .pointerInput(channel) {
                 detectDragGestures(
-                    onDragStart = { onValueChange((it.x / size.width).coerceIn(0f, 1f)) },
+                    onDragStart = { currentOnValueChange.value((it.x / size.width).coerceIn(0f, 1f)) },
                 ) { change, _ ->
                     change.consume()
-                    onValueChange((change.position.x / size.width).coerceIn(0f, 1f))
+                    currentOnValueChange.value((change.position.x / size.width).coerceIn(0f, 1f))
                 }
             },
     ) {
