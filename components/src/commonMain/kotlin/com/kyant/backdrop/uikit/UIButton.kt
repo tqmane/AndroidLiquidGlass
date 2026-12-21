@@ -177,7 +177,7 @@ data class UIButtonConfiguration(
 
     internal fun resolvedShape(): Shape = when (cornerStyle) {
         CornerStyle.Capsule -> Capsule()
-        CornerStyle.Dynamic -> RoundedRectangle(buttonSize.minHeight * 0.28f)
+        CornerStyle.Dynamic -> Capsule()
         CornerStyle.Small -> RoundedRectangle(8.dp)
         CornerStyle.Medium -> RoundedRectangle(12.dp)
         CornerStyle.Large -> RoundedRectangle(18.dp)
@@ -544,8 +544,8 @@ fun UIButton(
                     effects = {
                         vibrancy()
                         val blurDp = if (renderedConfiguration.isClearGlass) 1.dp else 2.dp
-                        val refH = if (renderedConfiguration.isClearGlass) 14.dp else 12.dp
-                        val refA = if (renderedConfiguration.isClearGlass) 28.dp else 24.dp
+                        val refH = if (renderedConfiguration.isClearGlass) 60.dp else 48.dp
+                        val refA = if (renderedConfiguration.isClearGlass) 120.dp else 96.dp
                         blur(blurDp.toPx() * glass.blur)
                         lens(refH.toPx() * glass.refraction, refA.toPx() * glass.refraction, chromaticAberration = true)
                     },

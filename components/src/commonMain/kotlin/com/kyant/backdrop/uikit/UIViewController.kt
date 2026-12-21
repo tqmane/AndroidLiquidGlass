@@ -77,6 +77,7 @@ internal sealed interface UIPresentedModal {
         val formSheetMaxHeight: Dp,
         val allowFormSheet: Boolean = true,
         val isUndimmed: Boolean = false,
+        val containerOpacity: Float? = null,
         val content: @Composable LiquidSheetScope.() -> Unit,
     ) : UIPresentedModal
 
@@ -155,6 +156,7 @@ class UIViewController private constructor(private val isDetached: Boolean) {
         formSheetMaxHeight: Dp = 635.dp,
         allowFormSheet: Boolean = true,
         isUndimmed: Boolean = false,
+        containerOpacity: Float? = null,
         content: @Composable LiquidSheetScope.() -> Unit,
     ) {
         enqueueOrShow(
@@ -166,6 +168,7 @@ class UIViewController private constructor(private val isDetached: Boolean) {
                 formSheetMaxHeight = formSheetMaxHeight,
                 allowFormSheet = allowFormSheet,
                 isUndimmed = isUndimmed,
+                containerOpacity = containerOpacity,
                 content = content,
             )
         )
@@ -245,6 +248,17 @@ class UIViewController private constructor(private val isDetached: Boolean) {
     }
 }
 
+internal fun UIViewController.dimsAutomaticTint(): Boolean =
+    modalStack.any { entry ->
+        entry.visible.value && when (val modal = entry.modal) {
+            is UIPresentedModal.Alert -> true
+            is UIPresentedModal.Sheet -> !modal.isUndimmed
+            is UIPresentedModal.AnchoredMenu,
+            is UIPresentedModal.ContextMenu,
+            is UIPresentedModal.Popover -> false
+        }
+    }
+
 @Composable
 fun rememberUIViewController(): UIViewController = remember { UIViewController() }
 
@@ -255,15 +269,7 @@ internal fun BoxScope.UIViewControllerTintScope(
     viewController: UIViewController,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val dimsTint = viewController.modalStack.any { entry ->
-        entry.visible.value && when (val modal = entry.modal) {
-            is UIPresentedModal.Alert -> true
-            is UIPresentedModal.Sheet -> !modal.isUndimmed
-            is UIPresentedModal.AnchoredMenu,
-            is UIPresentedModal.ContextMenu,
-            is UIPresentedModal.Popover -> false
-        }
-    }
+    val dimsTint = viewController.dimsAutomaticTint()
     val baseTint = LocalUIViewBaseTint.current ?: LocalGlassAccent.current ?: UIColor.systemBlue
     val inheritedMode = LocalUIViewTintAdjustmentMode.current
     val resolvedMode = when (inheritedMode) {
@@ -311,6 +317,7 @@ class UIViewControllerScope internal constructor(
         formSheetMaxHeight: Dp = 635.dp,
         allowFormSheet: Boolean = true,
         isUndimmed: Boolean = false,
+        containerOpacity: Float? = null,
         content: @Composable LiquidSheetScope.() -> Unit,
     ) = viewController.presentSheet(
         title,
@@ -319,6 +326,7 @@ class UIViewControllerScope internal constructor(
         formSheetMaxHeight,
         allowFormSheet,
         isUndimmed,
+        containerOpacity,
         content,
     )
 
@@ -521,6 +529,7 @@ internal fun BoxScope.UIModalHost(
                                 formSheetMaxHeight = modal.formSheetMaxHeight,
                                 allowFormSheet = modal.allowFormSheet,
                                 isUndimmed = modal.isUndimmed,
+                                containerOpacity = modal.containerOpacity,
                                 content = {
                                     SideEffect { entry.sheetExpansion.floatValue = expansion }
                                     CompositionLocalProvider(LocalUISheetScope provides this) { modal.content(this) }

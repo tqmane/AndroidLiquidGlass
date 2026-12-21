@@ -153,6 +153,7 @@ fun BoxScope.LiquidSheet(
     formSheetMaxHeight: Dp = 635.dp,
     allowFormSheet: Boolean = true,
     isUndimmed: Boolean = false,
+    containerOpacity: Float? = null,
     highlight: Highlight? = glassPanelHighlight(),
     content: @Composable LiquidSheetScope.() -> Unit,
 ) {
@@ -380,8 +381,19 @@ fun BoxScope.LiquidSheet(
                         backdrop = backdrop,
                         shape = { sheetShapeState.value },
                         containerColor = {
-                            if (isLightTheme) lerpPremultiplied(Color(0xFFFAFAFA).copy(alpha = 0.62f), Color(0xFFF2F2F7), materialState.value)
-                            else lerpPremultiplied(Color(0xFF2A2A2A).copy(alpha = 0.72f), Color(0xFF1C1C1E), materialState.value)
+                            if (isLightTheme) {
+                                lerpPremultiplied(
+                                    Color(0xFFFAFAFA).copy(alpha = containerOpacity?.coerceIn(0f, 1f) ?: 0.62f),
+                                    Color(0xFFF2F2F7),
+                                    materialState.value,
+                                )
+                            } else {
+                                lerpPremultiplied(
+                                    Color(0xFF2A2A2A).copy(alpha = containerOpacity?.coerceIn(0f, 1f) ?: 0.72f),
+                                    Color(0xFF1C1C1E),
+                                    materialState.value,
+                                )
+                            }
                         },
                         blurRadius = { lerp(10f, 24f, materialState.value).dp },
                         layerBlock = { translationY = offsetY.value },

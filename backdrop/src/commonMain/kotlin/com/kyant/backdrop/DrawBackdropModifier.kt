@@ -205,6 +205,7 @@ private class DrawBackdropElement(
         node.resolutionScale = resolutionScale
         node.skipBackdrop = skipBackdrop
         node.invalidateDrawCache()
+        node.invalidateDraw()
     }
 
     override fun InspectorInfo.inspectableProperties() {

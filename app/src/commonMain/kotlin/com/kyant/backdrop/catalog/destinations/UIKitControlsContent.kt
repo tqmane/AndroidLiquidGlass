@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -34,8 +35,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.catalog.components.ActivityIndicatorSize
 import com.kyant.backdrop.catalog.components.GlassColors
 import com.kyant.backdrop.catalog.components.GlassIcons
@@ -497,22 +501,25 @@ fun UIKitControlsContent(onBack: () -> Unit = {}) {
                         ControlSection(
                             "08 · UIButtonConfiguration · ${title.lowercase()} · size × cornerStyle",
                         ) {
-                            val cardBrush = if (isGlass) {
-                                Brush.linearGradient(
-                                    listOf(
-                                        Color(0xFFFF536D),
-                                        Color(0xFFFF9D45),
-                                        Color(0xFFE849B7),
-                                        Color(0xFF7E66F8),
-                                        Color(0xFF238DFF),
-                                        Color(0xFF24C7C5),
-                                    ),
-                                )
-                            } else {
-                                Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
-                            }
                             sizes.forEach { size ->
-                                val cardHeight = size.minHeight + (if (isGlass) 52.dp else 40.dp)
+                                val showsGlassBackdrop =
+                                    isGlass && size == UIButtonConfiguration.Size.Large
+                                val cardBrush = if (showsGlassBackdrop) {
+                                    Brush.linearGradient(
+                                        listOf(
+                                            Color(0xFFFF536D),
+                                            Color(0xFFFF9D45),
+                                            Color(0xFFE849B7),
+                                            Color(0xFF7E66F8),
+                                            Color(0xFF238DFF),
+                                            Color(0xFF24C7C5),
+                                        ),
+                                    )
+                                } else {
+                                    Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                                }
+                                val cardHeight =
+                                    size.minHeight + (if (showsGlassBackdrop) 52.dp else 40.dp)
                                 BasicText(size.name.lowercase(), style = controlLabelStyle())
                                 cornerStyles.chunked(3).forEach { group ->
                                     Row(
@@ -533,40 +540,78 @@ fun UIKitControlsContent(onBack: () -> Unit = {}) {
                                                 Modifier
                                                     .weight(1f)
                                                     .height(cardHeight)
-                                                    .background(cardBrush, RoundedCornerShape(14.dp))
-                                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                                    .then(
+                                                        if (showsGlassBackdrop) Modifier
+                                                        else Modifier
+                                                            .background(cardBrush, RoundedCornerShape(14.dp))
+                                                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                                                    ),
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                                 verticalArrangement = Arrangement.SpaceBetween,
                                             ) {
-                                                BasicText(
-                                                    "$materialName size:${size.name.lowercase()}\ncornerStyle:${corner.name.lowercase()}",
-                                                    style = TextStyle(
-                                                        color = if (isGlass) {
-                                                            Color.White.copy(alpha = 0.82f)
-                                                        } else {
-                                                            GlassColors.secondaryLabel()
-                                                        },
-                                                        fontSize = 8.sp,
-                                                        fontFamily = FontFamily.Monospace,
-                                                        textAlign = TextAlign.Center,
-                                                    ),
+                                                val configuration = UIButtonConfiguration(
+                                                    material = material,
+                                                    title = "Button",
+                                                    buttonSize = size,
+                                                    cornerStyle = corner,
+                                                    baseBackgroundColor = tint,
                                                 )
-                                                if (isGlass) {
+                                                val metadata = @Composable {
                                                     BasicText(
-                                                        "GLASS • UIKit",
-                                                        style = TextStyle(Color.White.copy(alpha = 0.9f), 11.sp, FontWeight.Bold),
+                                                        "$materialName size:${size.name.lowercase()}\ncornerStyle:${corner.name.lowercase()}",
+                                                        style = TextStyle(
+                                                            color = if (showsGlassBackdrop) {
+                                                                Color.White.copy(alpha = 0.82f)
+                                                            } else {
+                                                                GlassColors.secondaryLabel()
+                                                            },
+                                                            fontSize = 8.sp,
+                                                            fontFamily = FontFamily.Monospace,
+                                                            textAlign = TextAlign.Center,
+                                                        ),
                                                     )
                                                 }
-                                                UIButton(
-                                                    configuration = UIButtonConfiguration(
-                                                        material = material,
-                                                        title = "Button",
-                                                        buttonSize = size,
-                                                        cornerStyle = corner,
-                                                        baseBackgroundColor = tint,
-                                                    ),
-                                                    onClick = {},
-                                                )
+                                                if (showsGlassBackdrop) {
+                                                    val buttonBackdrop = rememberLayerBackdrop()
+                                                    Box(
+                                                        Modifier.fillMaxSize(),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Column(
+                                                            Modifier
+                                                                .matchParentSize()
+                                                                .layerBackdrop(buttonBackdrop)
+                                                                .background(cardBrush, RoundedCornerShape(14.dp))
+                                                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                            verticalArrangement = Arrangement.SpaceBetween,
+                                                        ) {
+                                                            metadata()
+                                                            Box(
+                                                                Modifier.fillMaxWidth().weight(1f),
+                                                                contentAlignment = Alignment.Center,
+                                                            ) {
+                                                                BasicText(
+                                                                    "GLASS • UIKit",
+                                                                    Modifier.offset(y = (-8).dp),
+                                                                    style = TextStyle(
+                                                                        Color.White.copy(alpha = 0.9f),
+                                                                        11.sp,
+                                                                        FontWeight.Bold,
+                                                                    ),
+                                                                )
+                                                            }
+                                                        }
+                                                        UIButton(
+                                                            configuration = configuration,
+                                                            onClick = {},
+                                                            backdrop = buttonBackdrop,
+                                                        )
+                                                    }
+                                                } else {
+                                                    metadata()
+                                                    UIButton(configuration = configuration, onClick = {})
+                                                }
                                             }
                                         }
                                         repeat(3 - group.size) {
@@ -578,102 +623,211 @@ fun UIKitControlsContent(onBack: () -> Unit = {}) {
                         }
                     }
 
-                    ControlSection("08 · Button glass tint and content", gradient = true) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(
-                                NSDirectionalRectEdge.Leading,
-                                NSDirectionalRectEdge.Trailing,
-                                NSDirectionalRectEdge.Top,
-                                NSDirectionalRectEdge.Bottom,
-                            ).forEach { placement ->
-                                UIButton(
-                                    configuration = UIButtonConfiguration.filled(
-                                        title = placement.name,
-                                        image = GlassIcons.Heart,
-                                    ).copy(imagePlacement = placement),
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
+                    ControlSection("08 · Button glass tint and content") {
+                        ButtonDemoRow(
+                            left = {
+                                ButtonDemoCell(".filled() image:leading") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.filled("Favorite", GlassIcons.Heart)
+                                            .copy(imagePlacement = NSDirectionalRectEdge.Leading),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            },
+                            right = {
+                                ButtonDemoCell(".filled() image:trailing") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.filled("Favorite", GlassIcons.Heart)
+                                            .copy(imagePlacement = NSDirectionalRectEdge.Trailing),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            },
+                        )
+                        ButtonDemoRow(
+                            left = {
+                                ButtonDemoCell(".filled() image:top") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.filled("Favorite", GlassIcons.Heart)
+                                            .copy(imagePlacement = NSDirectionalRectEdge.Top),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            },
+                            right = {
+                                ButtonDemoCell(".filled() image:bottom") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.filled("Favorite", GlassIcons.Heart)
+                                            .copy(imagePlacement = NSDirectionalRectEdge.Bottom),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            },
+                        )
+                        ButtonDemoRow(
+                            left = {
+                                ButtonDemoCell(".bordered() titleAlignment:auto") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.bordered("Continue")
+                                            .copy(subtitle = "A second line"),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            },
+                            right = {
+                                ButtonDemoCell(".bordered() titleAlignment:leading") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.bordered("Continue")
+                                            .copy(
+                                                subtitle = "A second line",
+                                                titleAlignment = UIButtonConfiguration.TitleAlignment.Leading,
+                                            ),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            },
+                        )
+                        ButtonDemoRow(
+                            left = {
+                                ButtonDemoCell(".bordered() titleAlignment:center") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.bordered("Continue")
+                                            .copy(
+                                                subtitle = "A second line",
+                                                titleAlignment = UIButtonConfiguration.TitleAlignment.Center,
+                                            ),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            },
+                            right = {
+                                ButtonDemoCell(".bordered() titleAlignment:trailing") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.bordered("Continue")
+                                            .copy(
+                                                subtitle = "A second line",
+                                                titleAlignment = UIButtonConfiguration.TitleAlignment.Trailing,
+                                            ),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            },
+                        )
+                        ButtonDemoRow(
+                            left = {
+                                ButtonDemoCell("content:subtitle") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.tinted("Favorite")
+                                            .copy(
+                                                subtitle = "Saved",
+                                                titleAlignment = UIButtonConfiguration.TitleAlignment.Leading,
+                                            ),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            },
+                            right = {
+                                ButtonDemoCell("content:activityIndicator") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.tinted("Loading")
+                                            .copy(showsActivityIndicator = true, subtitle = "Please wait"),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            },
+                        )
+                        ButtonDemoRow(
+                            left = {
+                                ButtonDemoCell("content:symbolOnly") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.tinted(image = GlassIcons.Heart),
+                                        contentDescription = "Favorite",
+                                    )
+                                }
+                            },
+                            right = {
+                                ButtonDemoCell("content:baseTints") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.tinted("Tinted", tintColor = Color(0xFFAF52DE)),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            },
+                        )
+                        val indicatorMenu = remember {
+                            UIMenu(
+                                children = listOf(
+                                    UIAction("First"),
+                                    UIAction("Second"),
+                                ),
+                            )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            UIButton(
-                                configuration = UIButtonConfiguration.bordered("Leading")
-                                    .copy(titleAlignment = UIButtonConfiguration.TitleAlignment.Leading),
-                                modifier = Modifier.weight(1f),
-                            )
-                            UIButton(
-                                configuration = UIButtonConfiguration.bordered("Center")
-                                    .copy(titleAlignment = UIButtonConfiguration.TitleAlignment.Center),
-                                modifier = Modifier.weight(1f),
-                            )
-                            UIButton(
-                                configuration = UIButtonConfiguration.bordered("Trailing")
-                                    .copy(titleAlignment = UIButtonConfiguration.TitleAlignment.Trailing),
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            UIButton(
-                                configuration = UIButtonConfiguration.glass("Share", GlassIcons.Document)
-                                    .copy(baseBackgroundColor = Color(0xFFFF9F0A).copy(alpha = 0.52f)),
-                                modifier = Modifier.weight(1f),
-                            )
-                            UIButton(
-                                configuration = UIButtonConfiguration.tinted("Favorite", GlassIcons.Heart)
-                                    .copy(
-                                        subtitle = "Saved",
-                                        titleAlignment = UIButtonConfiguration.TitleAlignment.Center,
-                                    ),
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            UIButton(
-                                configuration = UIButtonConfiguration.tinted(title = "Loading", image = GlassIcons.Clock)
-                                    .copy(showsActivityIndicator = true, subtitle = "Please wait"),
-                                modifier = Modifier.weight(1f),
-                            )
-                            UIButton(
-                                configuration = UIButtonConfiguration.tinted(image = GlassIcons.Heart),
-                                contentDescription = "Favorite",
-                            )
-                            UIButton(
-                                configuration = UIButtonConfiguration.filled("Disabled", GlassIcons.Close),
-                                enabled = false,
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val indicatorMenu = remember {
-                                UIMenu(
-                                    children = listOf(
-                                        UIAction("First"),
-                                        UIAction("Second"),
-                                    ),
-                                )
-                            }
-                            UIButton(
-                                configuration = UIButtonConfiguration.bordered("Automatic indicator")
-                                    .copy(indicator = UIButtonConfiguration.Indicator.Automatic),
-                                modifier = Modifier.weight(1f),
-                                menu = indicatorMenu,
-                                showsMenuAsPrimaryAction = true,
-                                changesSelectionAsPrimaryAction = true,
-                            )
-                            UIButton(
-                                configuration = UIButtonConfiguration.bordered("Popup")
-                                    .copy(indicator = UIButtonConfiguration.Indicator.Popup),
-                                modifier = Modifier.weight(1f),
-                                menu = indicatorMenu,
-                                showsMenuAsPrimaryAction = true,
-                            )
-                            UIButton(
-                                configuration = UIButtonConfiguration.bordered("No indicator")
-                                    .copy(indicator = UIButtonConfiguration.Indicator.None),
-                                modifier = Modifier.weight(1f),
-                                menu = indicatorMenu,
-                                showsMenuAsPrimaryAction = true,
-                            )
-                        }
+                        ButtonDemoRow(
+                            left = {
+                                ButtonDemoCell("indicator:automatic") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.bordered("Indicator")
+                                            .copy(indicator = UIButtonConfiguration.Indicator.Automatic),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        menu = indicatorMenu,
+                                        showsMenuAsPrimaryAction = true,
+                                        changesSelectionAsPrimaryAction = true,
+                                    )
+                                }
+                            },
+                            right = {
+                                ButtonDemoCell("indicator:none") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.bordered("Indicator")
+                                            .copy(indicator = UIButtonConfiguration.Indicator.None),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        menu = indicatorMenu,
+                                        showsMenuAsPrimaryAction = true,
+                                    )
+                                }
+                            },
+                        )
+                        ButtonDemoRow(
+                            left = {
+                                ButtonDemoCell("indicator:popup") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.bordered("Indicator")
+                                            .copy(indicator = UIButtonConfiguration.Indicator.Popup),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        menu = indicatorMenu,
+                                        showsMenuAsPrimaryAction = true,
+                                    )
+                                }
+                            },
+                            right = {
+                                ButtonDemoCell("state:normal · hold to highlight") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.filled("State"),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            },
+                        )
+                        ButtonDemoRow(
+                            left = {
+                                ButtonDemoCell("state:disabled") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.filled("State"),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        enabled = false,
+                                    )
+                                }
+                            },
+                            right = {
+                                ButtonDemoCell("state:selected") {
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.tinted("State"),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        isSelected = true,
+                                    )
+                                }
+                            },
+                        )
                     }
 
                     ControlSection("08 · Button roles and selection") {
@@ -818,6 +972,41 @@ private fun ControlSection(
 @Composable
 private fun ControlLabel(text: String) {
     BasicText(text, style = controlLabelStyle())
+}
+
+@Composable
+private fun ButtonDemoRow(
+    left: @Composable () -> Unit,
+    right: @Composable () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.weight(1f)) { left() }
+        Box(Modifier.weight(1f)) { right() }
+    }
+}
+
+@Composable
+private fun ButtonDemoCell(
+    label: String,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        BasicText(
+            text = label,
+            modifier = Modifier.fillMaxWidth(),
+            style = controlLabelStyle().copy(textAlign = TextAlign.Center),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        content()
+    }
 }
 
 @Composable

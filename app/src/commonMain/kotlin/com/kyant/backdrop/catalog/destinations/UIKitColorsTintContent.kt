@@ -31,10 +31,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.catalog.components.GlassColors
+import com.kyant.backdrop.catalog.components.LocalGlassAccent
 import com.kyant.backdrop.catalog.components.SheetDetent
 import com.kyant.backdrop.uikit.LocalUIAccessibilityContrast
 import com.kyant.backdrop.uikit.LocalUIUserInterfaceLevel
@@ -74,10 +76,12 @@ fun UIKitColorsTintContent(
     CompositionLocalProvider(
         LocalUIAccessibilityContrast provides highContrast,
         LocalUIUserInterfaceLevel provides level,
+        LocalGlassAccent provides selectedGlobalTint,
     ) {
         UINavigationScaffold(
             title = "UIKit: colors & tint",
             onBack = onBack,
+            tintColor = selectedGlobalTint,
         ) { contentPadding ->
             val controllerScope = this
             Column(
@@ -154,17 +158,21 @@ fun UIKitColorsTintContent(
                             controllerScope.presentSheet(
                                 title = "Automatic tint",
                                 detents = listOf(SheetDetent.Medium, SheetDetent.Large),
+                                containerOpacity = 0.99f,
                             ) {
                                 Column(
-                                    Modifier.fillMaxWidth().padding(20.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(24.dp),
                                 ) {
-                                    BasicText(
-                                        "The presenting view dims its automatic tint. Sheet content stays normal.",
-                                        style = TextStyle(UIColor.label, 15.sp),
+                                    UIButton(
+                                        configuration = UIButtonConfiguration.plain(title = "Close"),
+                                        onClick = controllerScope::dismiss,
                                     )
-                                    UISwitch(isOn = true, onValueChange = {})
-                                    UISlider(value = 0.65f, onValueChange = {})
+                                    BasicText(
+                                        "The presenting view uses automatic tint adjustment",
+                                        style = TextStyle(UIColor.label, 15.sp, textAlign = TextAlign.Center),
+                                    )
                                 }
                             }
                         },

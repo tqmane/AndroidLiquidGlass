@@ -275,7 +275,9 @@ private fun RenderBarCluster(
             val action = cluster.item
             val anchor = rememberLiquidMenuAnchor()
             val accent = GlassColors.accent()
-            val tint = action.tintColor.takeIf { it.isSpecified } ?: accent
+            val tint = action.tintColor.takeIf { it.isSpecified }
+                ?: if (action.style == UIBarButtonItem.Style.Plain) Color.Unspecified else accent
+            val foregroundColor = action.tintColor.takeIf { it.isSpecified } ?: accent
             val trigger: () -> Unit = {
                 if (action.menu != null) {
                     viewController.presentMenu(anchor, action.menu)
@@ -292,6 +294,7 @@ private fun RenderBarCluster(
                     backdrop = backdrop,
                     modifier = anchorMod,
                     tint = tint,
+                    iconColor = if (tint.isSpecified) Color.White else foregroundColor,
                 )
             } else {
                 LiquidGlassTextButton(
@@ -300,6 +303,7 @@ private fun RenderBarCluster(
                     backdrop = backdrop,
                     modifier = anchorMod,
                     tint = tint,
+                    labelColor = if (tint.isSpecified) Color.White else foregroundColor,
                 )
             }
         }
@@ -353,7 +357,18 @@ fun UINavigationBar(
     appearance: UINavigationBarAppearance = UINavigationBarAppearance(),
     titleView: (@Composable () -> Unit)? = null,
 ) {
-    val resolvedTintColor = tintColor.takeIf { it.isSpecified } ?: GlassColors.accent()
+    val tintMode = LocalUIViewTintAdjustmentMode.current
+    val shouldDimInheritedTint = when (tintMode) {
+        UIViewTintAdjustmentMode.Automatic ->
+            LocalUIViewAutomaticTintDimmed.current || LocalUIViewController.current.dimsAutomaticTint()
+        UIViewTintAdjustmentMode.Normal -> false
+        UIViewTintAdjustmentMode.Dimmed -> true
+    }
+    val inheritedTint = tintColor.takeIf { it.isSpecified }
+        ?: LocalUIViewBaseTint.current
+        ?: LocalGlassAccent.current
+        ?: UIColor.systemBlue
+    val resolvedTintColor = if (shouldDimInheritedTint) dimTintColor(inheritedTint) else inheritedTint
     val resolvedTitleColor = appearance.titleTextColor.takeIf { it.isSpecified } ?: GlassColors.label()
     val resolvedSubtitleColor = appearance.subtitleTextColor.takeIf { it.isSpecified } ?: GlassColors.secondaryLabel()
     val resolvedLargeTitleColor = appearance.largeTitleTextColor.takeIf { it.isSpecified } ?: resolvedTitleColor
@@ -572,8 +587,13 @@ fun UINavigationScaffold(
     glassStyle: LiquidGlassStyle = LocalLiquidGlassStyle.current,
     titleView: (@Composable () -> Unit)? = null,
     background: @Composable BoxScope.() -> Unit = {},
+    tintColor: Color = Color.Unspecified,
     content: @Composable UIViewControllerScope.(contentPadding: PaddingValues) -> Unit,
 ) {
+    val inheritedTintColor = tintColor.takeIf { it.isSpecified }
+        ?: LocalUIViewBaseTint.current
+        ?: LocalGlassAccent.current
+        ?: UIColor.systemBlue
     val sysBars = WindowInsets.systemBars.asPaddingValues()
     val topBarHeight = if (prefersLargeTitles) 108.dp else 60.dp
     val bottomBarHeight = if (toolbarItems.isNotEmpty()) 68.dp else 0.dp
@@ -603,6 +623,7 @@ fun UINavigationScaffold(
                 leadingItems = leadingItems,
                 trailingItems = trailingItems,
                 backdrop = backdrop,
+                tintColor = inheritedTintColor,
                 titleView = titleView,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
