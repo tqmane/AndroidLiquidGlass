@@ -112,7 +112,7 @@ iOS 26 has two sheet header styles. Choose the one the native screen uses, and d
           leading = { LiquidIconButton(GlassIcons.Close, "Cancel", onClose, backdrop) },   // sheet backdrop
           trailing = { LiquidIconButton(GlassIcons.Check, "Done", onClose, backdrop, tint = GlassColors.accent()) }
       )
-      Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+      Column {
           sheet.SheetSection("Details") {
               GroupedCell("Name", value = "Weekend plans")
               GroupedCell("Location", value = "On this iPhone", showSeparator = true)
@@ -125,7 +125,7 @@ Sheet pitfalls:
 
 - Inside the sheet lambda, `backdrop` is the **sheet's** backdrop. The page backdrop is the one you passed to `LiquidSheet(...)`. Use the sheet's backdrop for everything inside the sheet.
 - Calling `SheetSection` from a nested lambda can fail with "cannot be called in this context with an implicit receiver". Capture `val sheet = this` and call `sheet.SheetSection(...)`.
-- Scrollable content must be `Modifier.weight(1f, fill = false).verticalScroll(...)`. The sheet hands drag gestures to the list once the list scrolls, and resizes the sheet when the list is at the top.
+- The sheet provides a vertically scrollable content area below the grabber. Long content scrolls at the Large detent; nested drags hand off to sheet resizing when the content is at its top.
 - `expansion` (0 = medium, 1 = large) is exposed so cell colors can move from translucent (medium) to opaque (large) like iOS. `SheetSection` already does this.
 - Detents are fractions (`SheetDetent.Fraction(f)`; `Medium` = 0.5, `Large` = 1). Pass a single detent for medium-only or large-only sheets.
 

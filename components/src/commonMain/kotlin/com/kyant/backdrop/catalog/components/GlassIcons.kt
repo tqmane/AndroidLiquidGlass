@@ -52,6 +52,13 @@ object GlassIcons {
     val Plus = stroke("plus") { moveTo(12f, 5f); lineTo(12f, 19f); moveTo(5f, 12f); lineTo(19f, 12f) }
     val Minus = stroke("minus") { moveTo(5f, 12f); lineTo(19f, 12f) }
     val Close = stroke("xmark") { moveTo(6.5f, 6.5f); lineTo(17.5f, 17.5f); moveTo(17.5f, 6.5f); lineTo(6.5f, 17.5f) }
+    val XmarkCircleFill = stroke("xmark.circle.fill") {
+        circle(12f, 12f, 9f); moveTo(9f, 9f); lineTo(15f, 15f); moveTo(15f, 9f); lineTo(9f, 15f)
+    }
+    val Eyedropper = stroke("eyedropper") {
+        moveTo(14f, 5f); lineTo(19f, 10f); lineTo(15.5f, 13.5f); lineTo(10.5f, 8.5f); close()
+        moveTo(12f, 10f); lineTo(6f, 16f); lineTo(5f, 20f); lineTo(9f, 19f); lineTo(15f, 13f)
+    }
     val Check = stroke("checkmark", 2.4f) { moveTo(5f, 12.5f); lineTo(10f, 17.5f); lineTo(19f, 6.5f) }
     val ChevronLeft = stroke("chevron.left", 2.4f) { moveTo(15f, 4.5f); lineTo(7.5f, 12f); lineTo(15f, 19.5f) }
     val ChevronRight = stroke("chevron.right", 2f) { moveTo(9f, 4.5f); lineTo(16.5f, 12f); lineTo(9f, 19.5f) }
@@ -60,6 +67,28 @@ object GlassIcons {
         moveTo(8f, 9.5f); lineTo(12f, 5.5f); lineTo(16f, 9.5f); moveTo(8f, 14.5f); lineTo(12f, 18.5f); lineTo(16f, 14.5f)
     }
     val Search = stroke("magnifyingglass", 2.2f) { circle(10.5f, 10.5f, 6f); moveTo(15f, 15f); lineTo(20f, 20f) }
+    val PersonCircle = stroke("person.crop.circle", 1.8f) {
+        circle(12f, 12f, 9f)
+        circle(12f, 9f, 2.3f)
+        moveTo(6.6f, 18.5f)
+        arcTo(5.4f, 4.5f, 0f, false, true, 17.4f, 18.5f)
+    }
+    val PersonCircleFill = mixed(
+        "person.crop.circle.fill",
+        fillBlock = {
+            circle(12f, 9f, 2.3f)
+            moveTo(6.6f, 18.5f)
+            arcTo(5.4f, 4.5f, 0f, false, true, 17.4f, 18.5f)
+            lineTo(6.6f, 18.5f)
+            close()
+        },
+        strokeBlock = { circle(12f, 12f, 9f) },
+    )
+    val Document = stroke("doc.text") {
+        moveTo(6f, 3f); lineTo(14f, 3f); lineTo(19f, 8f); lineTo(19f, 21f); lineTo(5f, 21f); lineTo(5f, 3f); close()
+        moveTo(14f, 3f); lineTo(14f, 8f); lineTo(19f, 8f)
+        moveTo(8f, 13f); lineTo(16f, 13f); moveTo(8f, 17f); lineTo(16f, 17f)
+    }
     val Mic = stroke("mic", 2f) {
         moveTo(9f, 6f); arcTo(3f, 3f, 0f, false, true, 15f, 6f); lineTo(15f, 11f)
         arcTo(3f, 3f, 0f, false, true, 9f, 11f); close()

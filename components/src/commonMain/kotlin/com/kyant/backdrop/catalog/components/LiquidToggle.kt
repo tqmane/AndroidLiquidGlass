@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
@@ -53,10 +54,12 @@ fun LiquidToggle(
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
     thumbColor: Color = Color.White,
+    enabled: Boolean = true,
+    onTintColor: Color = GlassColors.toggleAccent(),
 ) {
     val glass = LocalLiquidGlassStyle.current
     val isLightTheme = !isGlassDark()
-    val accentColor = GlassColors.toggleAccent()
+    val accentColor = onTintColor
     val trackColor =
         if (isLightTheme) Color(0xFF787878).copy(0.2f)
         else Color(0xFF787880).copy(0.36f)
@@ -121,7 +124,9 @@ fun LiquidToggle(
     val trackBackdrop = rememberLayerBackdrop()
 
     Box(
-        modifier,
+        modifier
+            .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
+            .semantics { if (!enabled) disabled() },
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
@@ -146,8 +151,9 @@ fun LiquidToggle(
                 }
                 .semantics {
                     role = Role.Switch
+                    if (!enabled) disabled()
                 }
-                .then(dampedDragAnimation.modifier)
+                .then(if (enabled) dampedDragAnimation.modifier else Modifier)
                 .drawBackdrop(
                     backdrop = rememberCombinedBackdrop(
                         backdrop,

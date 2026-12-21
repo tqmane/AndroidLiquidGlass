@@ -29,6 +29,7 @@ import androidx.compose.ui.zIndex
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.catalog.components.LiquidGlassEffectContainer
+import com.kyant.backdrop.catalog.components.LocalGlassAccent
 import com.kyant.backdrop.catalog.components.LocalGlassBackdrop
 import com.kyant.backdrop.catalog.components.LocalLiquidGlassStyle
 import com.kyant.backdrop.catalog.components.drawDarkGlass
@@ -284,7 +285,9 @@ fun UIVisualEffectView(
                 animationSpec = spring(dampingRatio = 0.82f, stiffness = 400f),
             )
             val isClear = glassEffect?.style == UIGlassEffect.Style.Clear
-            val tint = glassEffect?.tintColor ?: Color.Unspecified
+            val tint = glassEffect?.tintColor?.takeIf { it.isSpecified }
+                ?: LocalGlassAccent.current
+                ?: Color.Unspecified
             val interactive = (glassEffect?.isInteractive == true) || onClick != null
             val shape = cornerConfiguration.toShape()
             val outerRadius = cornerConfiguration.resolvedOuterRadius()

@@ -100,11 +100,11 @@ object LiquidSegmentedControlDefaults {
     val DarkTrackColor = Color(0xFF232326)
     val DarkThumbColor = Color(0xFF606065)
     val DarkLabelColor = Color(0xFFF6F6F6)
-    val DarkDisabledLabelColor = Color(0xFFF6F6F6)
+    val DarkDisabledLabelColor = Color(0xFFF6F6F6).copy(alpha = 0.38f)
     val LightTrackColor = Color(0xFFEEEEEF)
     val LightThumbColor = Color.White
     val LightLabelColor = Color.Black
-    val LightDisabledLabelColor = Color.Black
+    val LightDisabledLabelColor = Color(0xFF8E8E93)
 }
 
 internal fun apportionSegmentWidths(
@@ -183,6 +183,10 @@ fun LiquidSegmentedControl(
     momentary: Boolean = false,
     sizing: SegmentSizing = SegmentSizing.Equal,
     backdrop: Backdrop? = null,
+    selectedSegmentTintColor: Color = Color.Unspecified,
+    titleColor: Color = Color.Unspecified,
+    selectedTitleColor: Color = Color.Unspecified,
+    backgroundColor: Color = Color.Unspecified,
 ) {
     val glass = LocalLiquidGlassStyle.current
     if (segments.isEmpty()) return
@@ -381,7 +385,7 @@ fun LiquidSegmentedControl(
                         .height(LiquidSegmentedControlDefaults.TrackHeight)
                         .clip(capsuleShape)
                         .background(
-                            if (isLightTheme) {
+                            backgroundColor.takeIf { it != Color.Unspecified } ?: if (isLightTheme) {
                                 LiquidSegmentedControlDefaults.LightTrackColor
                             } else {
                                 LiquidSegmentedControlDefaults.DarkTrackColor
@@ -408,6 +412,9 @@ fun LiquidSegmentedControl(
                         }
                         val isSelected = !momentary && selected == index
                         val labelColor = when {
+                            isSelected && selectedTitleColor != Color.Unspecified -> selectedTitleColor
+                            isSelected && selectedSegmentTintColor != Color.Unspecified -> Color.White
+                            titleColor != Color.Unspecified -> titleColor
                             !segment.enabled && isLightTheme ->
                                 LiquidSegmentedControlDefaults.LightDisabledLabelColor
                             !segment.enabled ->
@@ -457,11 +464,12 @@ fun LiquidSegmentedControl(
             }
 
             if (thumbVisible && visualIndex != null) {
-                val thumbColor = if (isLightTheme) {
-                    LiquidSegmentedControlDefaults.LightThumbColor
-                } else {
-                    LiquidSegmentedControlDefaults.DarkThumbColor
-                }
+                val thumbColor = selectedSegmentTintColor.takeIf { it != Color.Unspecified }
+                    ?: if (isLightTheme) {
+                        LiquidSegmentedControlDefaults.LightThumbColor
+                    } else {
+                        LiquidSegmentedControlDefaults.DarkThumbColor
+                    }
                 val thumbBackdrop = rememberCombinedBackdrop(
                     backdrop ?: controlBackdrop,
                     rememberBackdrop(controlBackdrop) { drawBackdrop -> drawBackdrop() },
@@ -574,6 +582,9 @@ fun LiquidSegmentedControl(
             ) {
                 segments.forEachIndexed { index, segment ->
                     val labelColor = when {
+                        !momentary && selected == index && selectedTitleColor != Color.Unspecified -> selectedTitleColor
+                        !momentary && selected == index && selectedSegmentTintColor != Color.Unspecified -> Color.White
+                        titleColor != Color.Unspecified -> titleColor
                         !segment.enabled && isLightTheme ->
                             LiquidSegmentedControlDefaults.LightDisabledLabelColor
                         !segment.enabled ->

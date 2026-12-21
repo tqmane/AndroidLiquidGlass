@@ -63,6 +63,13 @@ fun HomeContent(onNavigate: (CatalogDestination) -> Unit) {
             ListItem({ onNavigate(CatalogDestination.VideoPlayer) }, "Video player controls")
             ListItem({ onNavigate(CatalogDestination.TabsSidebar) }, "Adaptive tab bar & sidebar (iPad top tabs)")
 
+            Subtitle("UIKit patterns")
+            ListItem({ onNavigate(CatalogDestination.UIKitPickers) }, "UIKit: pickers & text input")
+            ListItem({ onNavigate(CatalogDestination.UIKitLists) }, "UIKit: lists & cells")
+            ListItem({ onNavigate(CatalogDestination.UIKitCompositions) }, "UIKit: compositions")
+            ListItem({ onNavigate(CatalogDestination.UIKitControls) }, "UIKit: controls")
+            ListItem({ onNavigate(CatalogDestination.UIKitColorsTint) }, "UIKit: colors & tint")
+
             Subtitle("System UIs")
             ListItem({ onNavigate(CatalogDestination.DynamicIsland) }, "Dynamic Island & Live Activities")
             ListItem({ onNavigate(CatalogDestination.LockScreen) }, "Lock screen (SDF texture)")

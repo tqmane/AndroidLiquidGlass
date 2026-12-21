@@ -23,6 +23,7 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.Shadow
+import com.kyant.backdrop.uikit.UIColor
 
 /**
  * Ambient [Backdrop] sampled by UIKit-style controls and no-backdrop `liquidGlass` overloads.
@@ -66,42 +67,32 @@ fun glassShadow(): Shadow = LocalGlassShadow.current ?: Shadow(
 )
 
 /**
- * Rim highlight of regular glass: [LocalGlassHighlight], else [Highlight.Default] in light mode and a
- * softly blended directional rim in dark mode so borders do not blow out against dark backgrounds.
+ * Rim highlight of regular glass: [LocalGlassHighlight], else a restrained directional specular arc.
  */
 @Composable
 @ReadOnlyComposable
-fun glassHighlight(): Highlight = LocalGlassHighlight.current ?: if (isGlassDark()) {
-    Highlight(
-        width = 0.5.dp,
-        alpha = 0.24f,
-        style = HighlightStyle.Default(
-            color = Color.White,
-            blendMode = DrawScope.DefaultBlendMode,
-        ),
-    )
-} else {
-    Highlight.Default
-}
+fun glassHighlight(): Highlight = LocalGlassHighlight.current ?: Highlight(
+    width = 0.5.dp,
+    alpha = if (isGlassDark()) 0.04f else 0.08f,
+    style = HighlightStyle.Default(
+        color = Color.White,
+        blendMode = DrawScope.DefaultBlendMode,
+    ),
+)
 
 /**
- * Rim highlight of thicker glass panels: [LocalGlassPanelHighlight], else [Highlight.Plain] in light mode
- * and a subtle low-contrast hairline in dark mode.
+ * Rim highlight of thicker glass panels: [LocalGlassPanelHighlight], else a low-alpha directional specular arc.
  */
 @Composable
 @ReadOnlyComposable
-fun glassPanelHighlight(): Highlight = LocalGlassPanelHighlight.current ?: if (isGlassDark()) {
-    Highlight(
-        width = 0.5.dp,
-        alpha = 1f,
-        style = HighlightStyle.Plain(
-            color = Color.White.copy(alpha = 0.08f),
-            blendMode = DrawScope.DefaultBlendMode,
-        ),
-    )
-} else {
-    Highlight.Plain
-}
+fun glassPanelHighlight(): Highlight = LocalGlassPanelHighlight.current ?: Highlight(
+    width = 0.5.dp,
+    alpha = if (isGlassDark()) 0.02f else 0.04f,
+    style = HighlightStyle.Default(
+        color = Color.White,
+        blendMode = DrawScope.DefaultBlendMode,
+    ),
+)
 
 @Composable
 @ReadOnlyComposable
@@ -116,40 +107,38 @@ object GlassColors {
 
     @Composable
     @ReadOnlyComposable
-    fun accent(): Color = LocalGlassAccent.current ?: if (isGlassDark()) BlueDark else Blue
+    fun accent(): Color = UIColor.tintColor
 
     @Composable
     @ReadOnlyComposable
-    internal fun toggleAccent(): Color = LocalGlassAccent.current ?: if (isGlassDark()) Color(0xFF30D158) else Green
+    internal fun toggleAccent(): Color = UIColor.systemGreen
 
     @Composable
-    fun red(): Color = if (isGlassDark()) RedDark else Red
-
-    @Composable
-    @ReadOnlyComposable
-    fun destructive(): Color = if (isGlassDark()) RedDark else Red
+    fun red(): Color = UIColor.systemRed
 
     @Composable
     @ReadOnlyComposable
-    fun label(): Color = if (isGlassDark()) Color.White else Color.Black
+    fun destructive(): Color = UIColor.systemRed
 
     @Composable
     @ReadOnlyComposable
-    fun secondaryLabel(): Color =
-        if (isGlassDark()) Color(0xFFEBEBF5).copy(alpha = 0.6f)
-        else Color(0xFF3C3C43).copy(alpha = 0.6f)
+    fun label(): Color = UIColor.label
 
     @Composable
     @ReadOnlyComposable
-    fun separator(): Color =
-        if (isGlassDark()) Color(0xFF545458).copy(alpha = 0.6f)
-        else Color(0xFF3C3C43).copy(alpha = 0.29f)
+    fun secondaryLabel(): Color = UIColor.secondaryLabel
 
     @Composable
     @ReadOnlyComposable
-    fun fill(): Color =
-        if (isGlassDark()) Color(0xFF787880).copy(alpha = 0.36f)
-        else Color(0xFF787880).copy(alpha = 0.2f)
+    fun separator(): Color = UIColor.separator
+
+    @Composable
+    @ReadOnlyComposable
+    fun fill(): Color = UIColor.systemFill
+
+    @Composable
+    @ReadOnlyComposable
+    fun tertiaryFill(): Color = UIColor.tertiarySystemFill
 }
 
 /**

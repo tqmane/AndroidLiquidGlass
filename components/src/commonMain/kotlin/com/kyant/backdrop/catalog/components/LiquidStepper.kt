@@ -58,18 +58,23 @@ fun LiquidStepper(
     range: IntRange = 0..10,
     step: Int = 1,
     wraps: Boolean = false,
+    enabled: Boolean = true,
+    autorepeat: Boolean = true,
+    isContinuous: Boolean = true,
     decrementIcon: ImageVector = GlassIcons.Minus,
     incrementIcon: ImageVector = GlassIcons.Plus,
+    tintColor: Color = Color.Unspecified,
 ) {
     val isLightTheme = !isGlassDark()
     val wellColor = if (isLightTheme) Color(0xFF767680).copy(alpha = 0.12f) else Color(0xFF767680).copy(alpha = 0.24f)
     val dividerColor = if (isLightTheme) Color(0xFF3C3C43).copy(alpha = 0.18f) else Color(0xFFEBEBF5).copy(alpha = 0.18f)
     val labelColor = GlassColors.label()
+    val iconColor = tintColor.takeIf { it != Color.Unspecified } ?: labelColor
     val currentValue by rememberUpdatedState(value)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
 
-    fun next(delta: Int): Int? {
-        val raw = currentValue + delta
+    fun next(delta: Int, from: Int = currentValue): Int? {
+        val raw = from + delta
         return when {
             raw in range -> raw
             wraps -> if (raw > range.last) range.first else range.last
@@ -88,19 +93,27 @@ fun LiquidStepper(
         StepperHalf(
             icon = decrementIcon,
             label = "Decrement",
-            enabled = wraps || value - step >= range.first,
-            labelColor = labelColor,
+            currentValue = value,
+            enabled = enabled && (wraps || value - step >= range.first),
+            autorepeat = autorepeat,
+            isContinuous = isContinuous,
+            labelColor = iconColor,
             backdrop = backdrop,
-            onStep = { next(-step)?.let(currentOnValueChange) }
+            onStep = { from -> next(-step, from) },
+            onValueChange = currentOnValueChange,
         )
         Box(Modifier.width(1.dp).height(18.dp).background(dividerColor))
         StepperHalf(
             icon = incrementIcon,
             label = "Increment",
-            enabled = wraps || value + step <= range.last,
-            labelColor = labelColor,
+            currentValue = value,
+            enabled = enabled && (wraps || value + step <= range.last),
+            autorepeat = autorepeat,
+            isContinuous = isContinuous,
+            labelColor = iconColor,
             backdrop = backdrop,
-            onStep = { next(step)?.let(currentOnValueChange) }
+            onStep = { from -> next(step, from) },
+            onValueChange = currentOnValueChange,
         )
     }
 }
@@ -109,10 +122,14 @@ fun LiquidStepper(
 private fun androidx.compose.foundation.layout.RowScope.StepperHalf(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
+    currentValue: Int,
     enabled: Boolean,
+    autorepeat: Boolean,
+    isContinuous: Boolean,
     labelColor: Color,
     backdrop: Backdrop,
-    onStep: () -> Unit,
+    onStep: (Int) -> Int?,
+    onValueChange: (Int) -> Unit,
 ) {
     val glass = LocalLiquidGlassStyle.current
     val activeHighlight = glassHighlight()
@@ -120,15 +137,31 @@ private fun androidx.compose.foundation.layout.RowScope.StepperHalf(
     val press = remember { Animatable(0f) }
     var pressed by remember { mutableStateOf(false) }
     var repeated by remember { mutableStateOf(false) }
+    var pendingValue by remember { mutableStateOf(currentValue) }
     val currentOnStep by rememberUpdatedState(onStep)
+    val currentValueState by rememberUpdatedState(currentValue)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentEnabled by rememberUpdatedState(enabled)
-    LaunchedEffect(pressed) {
-        if (pressed) {
+    val currentContinuous by rememberUpdatedState(isContinuous)
+    LaunchedEffect(pressed, autorepeat) {
+        if (pressed && autorepeat) {
             delay(500)
+            var elapsed = 500L
             while (pressed && currentEnabled) {
-                repeated = true
-                currentOnStep()
-                delay(100)
+                currentOnStep(pendingValue)?.let { next ->
+                    if (next != pendingValue) {
+                        pendingValue = next
+                        repeated = true
+                        if (currentContinuous) currentOnValueChange(next)
+                    }
+                }
+                val interval = if (elapsed < 2_500L) {
+                    100L
+                } else {
+                    (100L - ((elapsed - 2_500L) / 500L) * 10L).coerceAtLeast(50L)
+                }
+                delay(interval)
+                elapsed += interval
             }
         }
     }
@@ -140,18 +173,26 @@ private fun androidx.compose.foundation.layout.RowScope.StepperHalf(
                 role = Role.Button
                 contentDescription = label
                 if (!enabled) disabled()
-                onClick { if (enabled) currentOnStep(); enabled }
+                onClick {
+                    if (enabled) currentOnStep(currentValueState)?.let(currentOnValueChange)
+                    enabled
+                }
             }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(
                     onPress = {
                         pressed = true
+                        pendingValue = currentValueState
                         scope.launch { press.animateTo(1f, spring(0.6f, 800f)) }
                         repeated = false
                         val released = tryAwaitRelease()
                         pressed = false
-                        if (released && !repeated) currentOnStep()
+                        if (released && !repeated) {
+                            currentOnStep(currentValueState)?.let(currentOnValueChange)
+                        } else if (released && !currentContinuous && pendingValue != currentValueState) {
+                            currentOnValueChange(pendingValue)
+                        }
                         scope.launch { press.animateTo(0f, spring(1f, 300f)) }
                     }
                 )

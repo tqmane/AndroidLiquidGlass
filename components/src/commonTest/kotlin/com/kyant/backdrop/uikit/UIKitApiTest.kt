@@ -58,14 +58,16 @@ class UIKitApiTest {
                 UIBarButtonItem.icon(GlassIcons.Share, "Share"),
                 UIBarButtonItem.icon(GlassIcons.Bookmark, "Bookmark"),
                 UIBarButtonItem.flexibleSpace(),
+                UIBarButtonItem.customView {},
                 UIBarButtonItem.system(UIBarButtonItem.SystemItem.Done),
             )
         )
-        assertEquals(3, clusters.size)
+        assertEquals(4, clusters.size)
         assertTrue(clusters[0] is BarCluster.IconGroup)
+        assertTrue(clusters[2] is BarCluster.CustomView)
         assertEquals(2, (clusters[0] as BarCluster.IconGroup).items.size)
         assertEquals(BarCluster.Flex, clusters[1])
-        assertTrue(clusters[2] is BarCluster.SingleItem)
+        assertTrue(clusters[3] is BarCluster.SingleItem)
     }
 
     @Test
@@ -178,6 +180,47 @@ class UIKitApiTest {
     }
 
     @Test
+    fun uiViewControllerStacksPresentationsAndDismissesOnlyTheTop() {
+        val vc = UIViewController()
+        vc.present(uiAlertController("First") { addAction("OK", UIAlertAction.Style.Preferred) })
+        val lower = vc.modalStack.single()
+        vc.present(uiAlertController("Second") { addAction("OK", UIAlertAction.Style.Preferred) })
+        val top = vc.modalStack.last()
+
+        assertTrue(lower.visible.value)
+        assertTrue(top.visible.value)
+        assertTrue(vc.isPresenting)
+
+        vc.dismiss()
+
+        assertFalse(top.visible.value)
+        assertTrue(lower.visible.value)
+        assertTrue(vc.isPresenting)
+        assertTrue(vc.popDismissedTop(top))
+        assertTrue(vc.modalStack.single() === lower)
+    }
+
+    @Test
+    fun uiViewControllerDismissAllClearsTheStackFromTopToBottom() {
+        val vc = UIViewController()
+        vc.present(uiAlertController("First") { addAction("OK", UIAlertAction.Style.Preferred) })
+        val lower = vc.modalStack.single()
+        vc.present(uiAlertController("Second") { addAction("OK", UIAlertAction.Style.Preferred) })
+        val top = vc.modalStack.last()
+
+        vc.dismissAll()
+
+        assertFalse(top.visible.value)
+        assertTrue(lower.visible.value)
+        assertTrue(vc.isPresenting)
+        assertTrue(vc.popDismissedTop(top))
+        assertFalse(lower.visible.value)
+        assertFalse(vc.isPresenting)
+        assertTrue(vc.popDismissedTop(lower))
+        assertTrue(vc.modalStack.isEmpty())
+    }
+
+    @Test
     fun presentingWithoutHostFailsFast() {
         val alert = uiAlertController("Hello") {
             addAction("OK", UIAlertAction.Style.Preferred)
@@ -229,8 +272,9 @@ class UIKitApiTest {
         assertFalse(shouldUseFormSheet(allowFormSheet = false, maxWidth = 1000.dp))
 
         val controller = UIViewController()
-        controller.presentSheet(title = "Actions", allowFormSheet = false) {}
-        val modal = controller.activeModal as UIPresentedModal.Sheet
+        controller.presentSheet(title = "Actions", allowFormSheet = false, isUndimmed = true) {}
+        val modal = controller.modalStack.single().modal as UIPresentedModal.Sheet
         assertFalse(modal.allowFormSheet)
+        assertTrue(modal.isUndimmed)
     }
 }

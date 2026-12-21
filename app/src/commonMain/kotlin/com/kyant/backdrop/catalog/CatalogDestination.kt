@@ -23,6 +23,11 @@ enum class CatalogDestination {
     TabsSidebar,
     CustomGlass,
     UIKit,
+    UIKitPickers,
+    UIKitLists,
+    UIKitCompositions,
+    UIKitControls,
+    UIKitColorsTint,
 
     LockScreen,
     DynamicIsland,
