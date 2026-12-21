@@ -1054,8 +1054,8 @@ private fun UITableViewReorderHandle(
                                     context.sectionIndex to target,
                                 )
                                 currentIndex = target
-                                accumulated -= rowDelta * rowHeight
                             }
+                            accumulated -= rowDelta * rowHeight
                         }
                     },
                 )
