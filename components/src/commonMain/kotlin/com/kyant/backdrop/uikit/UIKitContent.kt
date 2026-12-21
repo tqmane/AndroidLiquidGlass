@@ -47,6 +47,7 @@ import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -557,6 +558,9 @@ private fun UITableViewCellRow(
     var deleteConfirmationVisible by remember(rowKey) { mutableStateOf(false) }
     var fullSwipeCollapsed by remember(rowKey) { mutableStateOf(false) }
     var reorderLifted by remember(rowKey) { mutableStateOf(false) }
+    LaunchedEffect(context.isEditing) {
+        if (!context.isEditing) deleteConfirmationVisible = false
+    }
     val deleteMinusRotation by animateFloatAsState(
         targetValue = if (deleteConfirmationVisible) 90f else 0f,
         animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
@@ -1019,11 +1023,13 @@ private fun UITableViewReorderHandle(
                 scaleY = if (isDragging) 1.06f else 1f
                 shadowElevation = if (isDragging) 12.dp.toPx() else 0f
             }
-            .pointerInput(context.sectionIndex, context.rowIndex, context.rowCount, context.onMove) {
+            .pointerInput(context.sectionIndex, context.rowCount, context.onMove) {
                 if (context.onMove == null) return@pointerInput
                 var accumulated = 0f
+                var currentIndex = context.rowIndex
                 detectDragGesturesAfterLongPress(
                     onDragStart = {
+                        currentIndex = context.rowIndex
                         isDragging = true
                         onDragStateChange(true)
                     },
@@ -1041,12 +1047,13 @@ private fun UITableViewReorderHandle(
                         val rowHeight = with(density) { 50.dp.toPx() }
                         val rowDelta = (accumulated / rowHeight).toInt()
                         if (rowDelta != 0) {
-                            val target = reorderIndexTarget(context.rowIndex, context.rowIndex + rowDelta, context.rowCount)
-                            if (target != null && target != context.rowIndex) {
+                            val target = reorderIndexTarget(currentIndex, currentIndex + rowDelta, context.rowCount)
+                            if (target != null && target != currentIndex) {
                                 context.onMove.invoke(
-                                    context.sectionIndex to context.rowIndex,
+                                    context.sectionIndex to currentIndex,
                                     context.sectionIndex to target,
                                 )
+                                currentIndex = target
                                 accumulated -= rowDelta * rowHeight
                             }
                         }
