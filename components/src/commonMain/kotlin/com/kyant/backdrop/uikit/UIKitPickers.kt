@@ -28,6 +28,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -294,6 +295,8 @@ private fun CompactDatePicker(
     var dateAnchor by remember { mutableStateOf(Rect.Zero) }
     var timeAnchor by remember { mutableStateOf(Rect.Zero) }
     var openPopover by remember { mutableStateOf<PickerPopover?>(null) }
+    val currentDate = rememberUpdatedState(date)
+    val currentOnDateChange = rememberUpdatedState(onDateChange)
     val accent = GlassColors.accent()
     val chipTextColor = if (viewController.isPresenting) accent else GlassColors.label()
     val windowWidth = LocalWindowInfo.current.containerSize.width
@@ -328,9 +331,11 @@ private fun CompactDatePicker(
             ) {
                 Box(Modifier.width(288.dp).padding(10.dp)) {
                     UIDatePicker(
-                        date = date,
+                        date = currentDate.value,
                         onDateChange = { changed ->
-                            onDateChange(changed.copy(hour = date.hour, minute = date.minute))
+                            currentOnDateChange.value(
+                                changed.copy(hour = currentDate.value.hour, minute = currentDate.value.minute),
+                            )
                         },
                         datePickerMode = UIDatePickerMode.Date,
                         preferredDatePickerStyle = UIDatePickerStyle.Inline,
@@ -353,8 +358,8 @@ private fun CompactDatePicker(
             ) {
                 Box(Modifier.width(288.dp).padding(10.dp)) {
                     TimeWheels(
-                        date = date,
-                        onDateChange = { changed -> onDateChange(changed) },
+                        date = currentDate.value,
+                        onDateChange = { changed -> currentOnDateChange.value(changed) },
                         minuteInterval = minuteInterval,
                         modifier = Modifier.fillMaxWidth(),
                         enabled = enabled,
@@ -742,6 +747,7 @@ private fun WheelColumn(
         return
     }
 
+    val currentOnSelectRow by rememberUpdatedState(onSelectRow)
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = if (looping) rows.size * 50 + selectedRow.coerceIn(rows.indices) else selectedRow.coerceIn(rows.indices),
     )
@@ -760,14 +766,16 @@ private fun WheelColumn(
             .collectLatest { (scrolling, index) ->
                 if (enabled && !scrolling && index != null) {
                     val row = if (looping) index % rows.size else index.coerceIn(rows.indices)
-                    onSelectRow(row)
+                    currentOnSelectRow(row)
                 }
             }
     }
 
     LaunchedEffect(selectedRow, rows.size, looping) {
-        val target = if (looping) baseIndex + selectedRow.coerceIn(rows.indices) else selectedRow.coerceIn(rows.indices)
-        if (listState.firstVisibleItemIndex == 0 && !listState.isScrollInProgress) {
+        val row = selectedRow.coerceIn(rows.indices)
+        val centeredRow = selectedItem?.let { if (looping) it % rows.size else it.coerceIn(rows.indices) }
+        if (!listState.isScrollInProgress && centeredRow != null && centeredRow != row) {
+            val target = if (looping) baseIndex + row else row
             listState.scrollToItem(target)
         }
     }
