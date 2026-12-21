@@ -147,6 +147,7 @@ fun LiquidSlider(
             allowsTickValuesOnly,
             isLtr,
         ) {
+            var rawDragValue = value().let { if (it.isFinite()) it else safeValueRange.start }
             DampedDragAnimation(
                 animationScope = animationScope,
                 initialValue = value().let { if (it.isFinite()) resolvedValue(it) else safeValueRange.start },
@@ -156,6 +157,7 @@ fun LiquidSlider(
                 pressedScale = 1.5f,
                 onDragStarted = {
                     didDrag = false
+                    rawDragValue = value().let { if (it.isFinite()) it.coerceIn(safeEnabledRange) else safeEnabledRange.start }
                     lastTickIndex = if (numberOfTicks > 1) {
                         sliderTickIndex(value(), safeValueRange, numberOfTicks)
                     } else {
@@ -174,7 +176,12 @@ fun LiquidSlider(
                     }
                     val delta = (safeValueRange.endInclusive - safeValueRange.start) * (dragAmount.x / trackWidth)
                     if (!delta.isFinite()) return@DampedDragAnimation
-                    publishValue(if (isLtr) targetValue + delta else targetValue - delta)
+                    rawDragValue = accumulateSliderDragValue(
+                        rawDragValue,
+                        if (isLtr) delta else -delta,
+                        safeEnabledRange,
+                    )
+                    publishValue(rawDragValue)
                 }
             )
         }
@@ -376,6 +383,12 @@ internal fun snapSliderValueToTick(
         .coerceIn(0, numberOfTicks - 1)
     return range.start + span * index / (numberOfTicks - 1)
 }
+
+internal fun accumulateSliderDragValue(
+    rawValue: Float,
+    delta: Float,
+    range: ClosedFloatingPointRange<Float>,
+): Float = (rawValue + delta).coerceIn(range)
 
 private fun sliderTickIndex(
     value: Float,

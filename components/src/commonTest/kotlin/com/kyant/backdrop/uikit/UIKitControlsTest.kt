@@ -1,6 +1,7 @@
 package com.kyant.backdrop.uikit
 
 import com.kyant.backdrop.catalog.components.snapSliderValueToTick
+import com.kyant.backdrop.catalog.components.accumulateSliderDragValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -15,6 +16,16 @@ class UIKitControlsTest {
         assertEquals(0.5f, snapSliderValueToTick(0.62f, range, 5), 0.0001f)
         assertEquals(1f, snapSliderValueToTick(1.4f, range, 5), 0.0001f)
         assertEquals(0f, snapSliderValueToTick(-0.2f, range, 5), 0.0001f)
+    }
+
+    @Test
+    fun tickedSliderAccumulatesSmallDragDeltasBeforeSnapping() {
+        val range = 0f..1f
+        var rawValue = 0f
+        repeat(20) {
+            rawValue = accumulateSliderDragValue(rawValue, 0.0125f, range)
+        }
+        assertEquals(0.25f, snapSliderValueToTick(rawValue, range, 5), 0.0001f)
     }
 
     @Test
