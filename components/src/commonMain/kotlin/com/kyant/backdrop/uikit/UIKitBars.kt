@@ -63,7 +63,7 @@ import com.kyant.backdrop.catalog.components.liquidMenuAnchor
 import com.kyant.backdrop.catalog.components.rememberLiquidMenuAnchor
 
 /**
- * iOS 26 `UIBarButtonItem`: represents an icon, text, system action, menu trigger, or flexible/fixed spacer
+ * iOS 26 `UIBarButtonItem`: represents an icon, text, system action, menu trigger, custom view, or flexible/fixed spacer
  * in a [UINavigationBar] or [UIToolbar].
  *
  * Consecutive [Style.Plain] icon items automatically coalesce into a shared Liquid Glass capsule group
@@ -101,6 +101,11 @@ sealed class UIBarButtonItem {
         val tintColor: Color = Color.Unspecified,
         val menu: UIMenu? = null,
         val onClick: () -> Unit = {},
+    ) : UIBarButtonItem()
+
+    @Immutable
+    data class CustomView(
+        val content: @Composable () -> Unit,
     ) : UIBarButtonItem()
 
     @Immutable
@@ -173,12 +178,15 @@ sealed class UIBarButtonItem {
         fun flexibleSpace(): UIBarButtonItem = FlexibleSpace
 
         fun fixedSpace(width: Dp = 12.dp): UIBarButtonItem = FixedSpace(width)
+
+        fun customView(content: @Composable () -> Unit): UIBarButtonItem = CustomView(content)
     }
 }
 
 internal sealed interface BarCluster {
     data class IconGroup(val items: List<UIBarButtonItem.Action>) : BarCluster
     data class SingleItem(val item: UIBarButtonItem.Action) : BarCluster
+    data class CustomView(val content: @Composable () -> Unit) : BarCluster
     data object Flex : BarCluster
     data class Fixed(val width: Dp) : BarCluster
 }
@@ -221,6 +229,10 @@ internal fun clusterBarButtonItems(items: List<UIBarButtonItem>): List<BarCluste
             is UIBarButtonItem.FixedSpace -> {
                 flushPending()
                 clusters += BarCluster.Fixed(item.width)
+            }
+            is UIBarButtonItem.CustomView -> {
+                flushPending()
+                clusters += BarCluster.CustomView(item.content)
             }
         }
     }
@@ -290,6 +302,9 @@ private fun RenderBarCluster(
                 )
             }
         }
+        is BarCluster.CustomView -> CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+            cluster.content()
+        }
         BarCluster.Flex -> Unit
         is BarCluster.Fixed -> Spacer(Modifier.width(cluster.width))
     }
@@ -310,6 +325,7 @@ fun UINavigationBar(
     leadingItems: List<UIBarButtonItem> = emptyList(),
     trailingItems: List<UIBarButtonItem> = emptyList(),
     backdrop: Backdrop = LocalGlassBackdrop.current,
+    titleView: (@Composable () -> Unit)? = null,
 ) {
     val allLeading = remember(onBack, leadingItems) {
         buildList {
@@ -347,35 +363,42 @@ fun UINavigationBar(
                 }
             }
 
-            if (!prefersLargeTitles && title.isNotEmpty()) {
-                Column(
+            if (!prefersLargeTitles && (title.isNotEmpty() || titleView != null)) {
+                Box(
                     modifier = Modifier
                         .align(Alignment.Center)
+                        .fillMaxWidth()
                         .padding(horizontal = 96.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                    contentAlignment = Alignment.Center,
                 ) {
-                    BasicText(
-                        text = title,
-                        style = TextStyle(
-                            color = GlassColors.label(),
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!subtitle.isNullOrEmpty()) {
-                        BasicText(
-                            text = subtitle,
-                            style = TextStyle(
-                                color = GlassColors.secondaryLabel(),
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    if (titleView != null) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { titleView() }
+                    } else {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            BasicText(
+                                text = title,
+                                style = TextStyle(
+                                    color = GlassColors.label(),
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (!subtitle.isNullOrEmpty()) {
+                                BasicText(
+                                    text = subtitle,
+                                    style = TextStyle(
+                                        color = GlassColors.secondaryLabel(),
+                                        fontSize = 12.sp,
+                                        textAlign = TextAlign.Center,
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -485,6 +508,7 @@ fun UINavigationScaffold(
     toolbarItems: List<UIBarButtonItem> = emptyList(),
     viewController: UIViewController = rememberUIViewController(),
     glassStyle: LiquidGlassStyle = LocalLiquidGlassStyle.current,
+    titleView: (@Composable () -> Unit)? = null,
     background: @Composable BoxScope.() -> Unit = {},
     content: @Composable UIViewControllerScope.(contentPadding: PaddingValues) -> Unit,
 ) {
@@ -517,6 +541,7 @@ fun UINavigationScaffold(
                 leadingItems = leadingItems,
                 trailingItems = trailingItems,
                 backdrop = backdrop,
+                titleView = titleView,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding(),

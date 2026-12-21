@@ -5,9 +5,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,6 +40,35 @@ import com.kyant.backdrop.catalog.components.LocalGlassBackdrop
 import com.kyant.backdrop.catalog.components.SearchFieldInline
 import com.kyant.backdrop.catalog.components.SegmentItem
 import com.kyant.backdrop.catalog.components.SegmentSizing
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+enum class UISliderStyle { Default, Thumbless }
+
+data class UISliderTrackConfiguration(
+    val numberOfTicks: Int = 0,
+    val neutralValue: Float? = null,
+    val allowsTickValuesOnly: Boolean = true,
+    val enabledRange: ClosedFloatingPointRange<Float>? = null,
+)
+
+enum class UIPageControlBackgroundStyle { Automatic, Prominent, Minimal }
+
+class UIPageControlTimerProgress(
+    val preferredDuration: Duration = 5.seconds,
+    isPaused: Boolean = false,
+) {
+    var isPaused by mutableStateOf(isPaused)
+}
+
+enum class UIProgressViewStyle { Default, Bar }
+
+data class UISegmentedControlSegment(
+    val title: String? = null,
+    val image: ImageVector? = null,
+    val accessibilityLabel: String? = title,
+    val enabled: Boolean = true,
+)
 
 /**
  * iOS 26 `UISwitch`: value-based (`isOn: Boolean`) Liquid Glass toggle that automatically samples
@@ -48,6 +82,7 @@ fun UISwitch(
     onTintColor: Color = Color.Unspecified,
     backdrop: Backdrop = LocalGlassBackdrop.current,
     thumbTintColor: Color = Color.Unspecified,
+    enabled: Boolean = true,
 ) {
     val currentIsOn by rememberUpdatedState(isOn)
     val readState = remember { { currentIsOn } }
@@ -60,6 +95,7 @@ fun UISwitch(
                 backdrop = backdrop,
                 modifier = modifier,
                 thumbColor = thumbColor,
+                enabled = enabled,
             )
         }
     } else {
@@ -69,6 +105,7 @@ fun UISwitch(
             backdrop = backdrop,
             modifier = modifier,
             thumbColor = thumbColor,
+            enabled = enabled,
         )
     }
 }
@@ -87,6 +124,11 @@ fun UISlider(
     maximumValueImage: ImageVector? = null,
     minimumTrackTintColor: Color = Color.Unspecified,
     backdrop: Backdrop = LocalGlassBackdrop.current,
+    enabled: Boolean = true,
+    maximumTrackTintColor: Color = Color.Unspecified,
+    thumbTintColor: Color = Color.Unspecified,
+    sliderStyle: UISliderStyle = UISliderStyle.Default,
+    trackConfiguration: UISliderTrackConfiguration? = null,
 ) {
     val currentValue by rememberUpdatedState(value)
     val readValue = remember { { currentValue } }
@@ -103,6 +145,15 @@ fun UISlider(
                     visibilityThreshold = threshold,
                     backdrop = backdrop,
                     modifier = sliderMod,
+                    enabled = enabled,
+                    minimumTrackTintColor = minimumTrackTintColor,
+                    maximumTrackTintColor = maximumTrackTintColor,
+                    thumbTintColor = thumbTintColor,
+                    thumbless = sliderStyle == UISliderStyle.Thumbless,
+                    numberOfTicks = trackConfiguration?.numberOfTicks ?: 0,
+                    neutralValue = trackConfiguration?.neutralValue,
+                    allowsTickValuesOnly = trackConfiguration?.allowsTickValuesOnly ?: true,
+                    enabledRange = trackConfiguration?.enabledRange,
                 )
             }
         } else {
@@ -113,6 +164,15 @@ fun UISlider(
                 visibilityThreshold = threshold,
                 backdrop = backdrop,
                 modifier = sliderMod,
+                enabled = enabled,
+                minimumTrackTintColor = minimumTrackTintColor,
+                maximumTrackTintColor = maximumTrackTintColor,
+                thumbTintColor = thumbTintColor,
+                thumbless = sliderStyle == UISliderStyle.Thumbless,
+                numberOfTicks = trackConfiguration?.numberOfTicks ?: 0,
+                neutralValue = trackConfiguration?.neutralValue,
+                allowsTickValuesOnly = trackConfiguration?.allowsTickValuesOnly ?: true,
+                enabledRange = trackConfiguration?.enabledRange,
             )
         }
     }
@@ -148,8 +208,14 @@ fun UISegmentedControl(
     isMomentary: Boolean = false,
     apportionsSegmentWidthsByContent: Boolean = false,
     backdrop: Backdrop? = LocalGlassBackdrop.current,
+    enabledSegments: Set<Int>? = null,
+    selectedSegmentTintColor: Color = Color.Unspecified,
 ) {
-    val segments = remember(items) { items.map { SegmentItem(title = it) } }
+    val segments = remember(items, enabledSegments) {
+        items.mapIndexed { index, title ->
+            SegmentItem(title = title, enabled = enabledSegments?.contains(index) ?: true)
+        }
+    }
     LiquidSegmentedControl(
         segments = segments,
         selectedIndex = selectedSegmentIndex,
@@ -158,6 +224,7 @@ fun UISegmentedControl(
         momentary = isMomentary,
         sizing = if (apportionsSegmentWidthsByContent) SegmentSizing.ByContent else SegmentSizing.Equal,
         backdrop = backdrop,
+        selectedSegmentTintColor = selectedSegmentTintColor,
     )
 }
 
@@ -172,10 +239,18 @@ fun UISegmentedControl(
     modifier: Modifier = Modifier,
     isMomentary: Boolean = false,
     backdrop: Backdrop? = LocalGlassBackdrop.current,
+    enabledSegments: Set<Int>? = null,
+    selectedSegmentTintColor: Color = Color.Unspecified,
 ) {
     val painters = icons.map { (vec, label) -> rememberVectorPainter(vec) to label }
-    val segments = remember(painters) {
-        painters.map { (painter, label) -> SegmentItem(image = painter, contentDescription = label) }
+    val segments = remember(painters, enabledSegments) {
+        painters.mapIndexed { index, (painter, label) ->
+            SegmentItem(
+                image = painter,
+                contentDescription = label,
+                enabled = enabledSegments?.contains(index) ?: true,
+            )
+        }
     }
     LiquidSegmentedControl(
         segments = segments,
@@ -184,6 +259,38 @@ fun UISegmentedControl(
         modifier = modifier,
         momentary = isMomentary,
         backdrop = backdrop,
+        selectedSegmentTintColor = selectedSegmentTintColor,
+    )
+}
+
+@kotlin.jvm.JvmName("UISegmentedControlMixed")
+@Composable
+fun UISegmentedControl(
+    items: List<UISegmentedControlSegment>,
+    selectedSegmentIndex: Int?,
+    onSegmentSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    isMomentary: Boolean = false,
+    backdrop: Backdrop? = LocalGlassBackdrop.current,
+    enabledSegments: Set<Int>? = null,
+    selectedSegmentTintColor: Color = Color.Unspecified,
+) {
+    val segments = items.mapIndexed { index, item ->
+        SegmentItem(
+            title = item.title,
+            image = item.image?.let { rememberVectorPainter(it) },
+            contentDescription = item.accessibilityLabel,
+            enabled = item.enabled && (enabledSegments?.contains(index) ?: true),
+        )
+    }
+    LiquidSegmentedControl(
+        segments = segments,
+        selectedIndex = selectedSegmentIndex,
+        onSelect = onSegmentSelected,
+        modifier = modifier,
+        momentary = isMomentary,
+        backdrop = backdrop,
+        selectedSegmentTintColor = selectedSegmentTintColor,
     )
 }
 
@@ -199,6 +306,9 @@ fun UIStepper(
     stepValue: Int = 1,
     wraps: Boolean = false,
     backdrop: Backdrop = LocalGlassBackdrop.current,
+    enabled: Boolean = true,
+    autorepeat: Boolean = true,
+    isContinuous: Boolean = true,
 ) {
     LiquidStepper(
         value = value,
@@ -208,11 +318,15 @@ fun UIStepper(
         range = range,
         step = stepValue,
         wraps = wraps,
+        enabled = enabled,
+        autorepeat = autorepeat,
+        isContinuous = isContinuous,
     )
 }
 
 /**
  * iOS 26 `UIPageControl`: interactive Liquid Glass dot scrubber sampling [LocalGlassBackdrop].
+ * @param backgroundStyleProminent Deprecated compatibility alias for [UIPageControlBackgroundStyle.Prominent].
  */
 @Composable
 fun UIPageControl(
@@ -221,21 +335,98 @@ fun UIPageControl(
     onPageChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     hidesForSinglePage: Boolean = true,
-    backgroundStyleProminent: Boolean = false,
-    pageIndicatorTintColor: Color = Color.White.copy(alpha = 0.3f),
-    currentPageIndicatorTintColor: Color = Color.White,
+    pageIndicatorTintColor: Color = GlassColors.secondaryLabel().copy(alpha = 0.55f),
+    currentPageIndicatorTintColor: Color = GlassColors.accent(),
     backdrop: Backdrop = LocalGlassBackdrop.current,
+    backgroundStyle: UIPageControlBackgroundStyle = UIPageControlBackgroundStyle.Automatic,
+    preferredIndicatorImage: ImageVector? = null,
+    preferredCurrentPageIndicatorImage: ImageVector? = null,
+    indicatorImageForPage: ((Int) -> ImageVector?)? = null,
+    progress: UIPageControlTimerProgress? = null,
 ) {
     if (hidesForSinglePage && numberOfPages <= 1) return
+    val currentOnPageChange by rememberUpdatedState(onPageChange)
+    var timerFraction by remember(progress) { mutableFloatStateOf(0f) }
+    LaunchedEffect(progress, currentPage, numberOfPages) {
+        timerFraction = 0f
+        if (progress == null || numberOfPages <= 1) return@LaunchedEffect
+        val durationNanos = progress.preferredDuration.inWholeNanoseconds.coerceAtLeast(1L)
+        var elapsed = 0L
+        var previousFrame = 0L
+        while (true) {
+            val frame = withFrameNanos { it }
+            if (progress.isPaused) {
+                previousFrame = frame
+                continue
+            }
+            if (previousFrame != 0L) elapsed += frame - previousFrame
+            previousFrame = frame
+            timerFraction = (elapsed.toDouble() / durationNanos).toFloat().coerceIn(0f, 1f)
+            if (elapsed >= durationNanos) {
+                currentOnPageChange((currentPage + 1) % numberOfPages)
+                return@LaunchedEffect
+            }
+        }
+    }
+    val pageIndicatorPainters = (0 until numberOfPages).map { index ->
+        val image = indicatorImageForPage?.invoke(index)
+            ?: if (index == currentPage) preferredCurrentPageIndicatorImage else preferredIndicatorImage
+        image?.let { rememberVectorPainter(it) }
+    }
     LiquidPageControl(
         pageCount = numberOfPages,
         currentPage = currentPage,
         onPageChange = onPageChange,
         backdrop = backdrop,
         modifier = modifier,
-        alwaysShowPlatter = backgroundStyleProminent,
+        alwaysShowPlatter = backgroundStyle == UIPageControlBackgroundStyle.Prominent,
+        showPlatterOnInteraction = backgroundStyle != UIPageControlBackgroundStyle.Minimal,
         indicatorColor = pageIndicatorTintColor,
         currentIndicatorColor = currentPageIndicatorTintColor,
+        indicatorPainters = pageIndicatorPainters,
+        timerProgress = progress?.let { timerFraction },
+    )
+}
+
+/**
+ * @deprecated Use [UIPageControlBackgroundStyle] with [UIPageControl.backgroundStyle] instead.
+ */
+@Deprecated("Use backgroundStyle instead.")
+@Composable
+fun UIPageControl(
+    numberOfPages: Int,
+    currentPage: Int,
+    onPageChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    hidesForSinglePage: Boolean = true,
+    backgroundStyleProminent: Boolean,
+    pageIndicatorTintColor: Color = GlassColors.secondaryLabel().copy(alpha = 0.55f),
+    currentPageIndicatorTintColor: Color = GlassColors.accent(),
+    backdrop: Backdrop = LocalGlassBackdrop.current,
+    backgroundStyle: UIPageControlBackgroundStyle = UIPageControlBackgroundStyle.Automatic,
+    preferredIndicatorImage: ImageVector? = null,
+    preferredCurrentPageIndicatorImage: ImageVector? = null,
+    indicatorImageForPage: ((Int) -> ImageVector?)? = null,
+    progress: UIPageControlTimerProgress? = null,
+) {
+    UIPageControl(
+        numberOfPages = numberOfPages,
+        currentPage = currentPage,
+        onPageChange = onPageChange,
+        modifier = modifier,
+        hidesForSinglePage = hidesForSinglePage,
+        pageIndicatorTintColor = pageIndicatorTintColor,
+        currentPageIndicatorTintColor = currentPageIndicatorTintColor,
+        backdrop = backdrop,
+        backgroundStyle = if (backgroundStyleProminent) {
+            UIPageControlBackgroundStyle.Prominent
+        } else {
+            backgroundStyle
+        },
+        preferredIndicatorImage = preferredIndicatorImage,
+        preferredCurrentPageIndicatorImage = preferredCurrentPageIndicatorImage,
+        indicatorImageForPage = indicatorImageForPage,
+        progress = progress,
     )
 }
 
@@ -248,12 +439,14 @@ fun UIProgressView(
     modifier: Modifier = Modifier,
     progressTintColor: Color = GlassColors.accent(),
     trackTintColor: Color = GlassColors.fill(),
+    progressViewStyle: UIProgressViewStyle = UIProgressViewStyle.Default,
 ) {
     LiquidProgressView(
         progress = progress,
         modifier = modifier,
         tint = progressTintColor,
         trackColor = trackTintColor,
+        barStyle = progressViewStyle == UIProgressViewStyle.Bar,
     )
 }
 

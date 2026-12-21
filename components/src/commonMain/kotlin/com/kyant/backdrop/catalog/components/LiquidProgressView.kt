@@ -34,16 +34,22 @@ fun LiquidProgressView(
     modifier: Modifier = Modifier,
     tint: Color = GlassColors.accent(),
     trackColor: Color = GlassColors.fill(),
+    barStyle: Boolean = false,
 ) {
     val animated by animateFloatAsState(progress.coerceIn(0f, 1f), spring(1f, 300f))
     Canvas(
         modifier
             .semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f) }
             .fillMaxWidth()
-            .height(4.dp)
+            .height(if (barStyle) 2.dp else 4.dp)
     ) {
-        drawCapsule(trackColor, size.width)
-        if (animated > 0f) drawCapsule(tint, (size.width * animated).coerceAtLeast(size.height))
+        if (barStyle) {
+            drawRect(trackColor)
+            if (animated > 0f) drawRect(tint, size = androidx.compose.ui.geometry.Size(size.width * animated, size.height))
+        } else {
+            drawCapsule(trackColor, size.width)
+            if (animated > 0f) drawCapsule(tint, (size.width * animated).coerceAtLeast(size.height))
+        }
     }
 }
 
@@ -120,4 +126,3 @@ fun LiquidCircularGauge(
         )
     }
 }
-

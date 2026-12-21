@@ -21,6 +21,9 @@ import com.kyant.backdrop.catalog.destinations.ButtonsContent
 import com.kyant.backdrop.catalog.destinations.ControlCenterContent
 import com.kyant.backdrop.catalog.destinations.CustomGlassContent
 import com.kyant.backdrop.catalog.destinations.UIKitCatalogContent
+import com.kyant.backdrop.catalog.destinations.UIKitCompositionsContent
+import com.kyant.backdrop.catalog.destinations.UIKitControlsContent
+import com.kyant.backdrop.catalog.destinations.UIKitListsContent
 import com.kyant.backdrop.catalog.destinations.UIKitPickersContent
 import com.kyant.backdrop.catalog.destinations.DialogContent
 import com.kyant.backdrop.catalog.destinations.SegmentedControlContent
@@ -80,6 +83,9 @@ fun MainContent() {
             CatalogDestination.CustomGlass -> CustomGlassContent()
             CatalogDestination.UIKit -> UIKitCatalogContent()
             CatalogDestination.UIKitPickers -> UIKitPickersContent(onBack = { destination = CatalogDestination.Home })
+            CatalogDestination.UIKitLists -> UIKitListsContent(onBack = { destination = CatalogDestination.Home })
+            CatalogDestination.UIKitCompositions -> UIKitCompositionsContent(onBack = { destination = CatalogDestination.Home })
+            CatalogDestination.UIKitControls -> UIKitControlsContent(onBack = { destination = CatalogDestination.Home })
 
             CatalogDestination.LockScreen -> LockScreenContent()
             CatalogDestination.DynamicIsland -> DynamicIslandContent()

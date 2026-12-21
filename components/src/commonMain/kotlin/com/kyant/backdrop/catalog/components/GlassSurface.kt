@@ -66,42 +66,32 @@ fun glassShadow(): Shadow = LocalGlassShadow.current ?: Shadow(
 )
 
 /**
- * Rim highlight of regular glass: [LocalGlassHighlight], else [Highlight.Default] in light mode and a
- * softly blended directional rim in dark mode so borders do not blow out against dark backgrounds.
+ * Rim highlight of regular glass: [LocalGlassHighlight], else a restrained directional specular arc.
  */
 @Composable
 @ReadOnlyComposable
-fun glassHighlight(): Highlight = LocalGlassHighlight.current ?: if (isGlassDark()) {
-    Highlight(
-        width = 0.5.dp,
-        alpha = 0.24f,
-        style = HighlightStyle.Default(
-            color = Color.White,
-            blendMode = DrawScope.DefaultBlendMode,
-        ),
-    )
-} else {
-    Highlight.Default
-}
+fun glassHighlight(): Highlight = LocalGlassHighlight.current ?: Highlight(
+    width = 0.5.dp,
+    alpha = if (isGlassDark()) 0.04f else 0.08f,
+    style = HighlightStyle.Default(
+        color = Color.White,
+        blendMode = DrawScope.DefaultBlendMode,
+    ),
+)
 
 /**
- * Rim highlight of thicker glass panels: [LocalGlassPanelHighlight], else [Highlight.Plain] in light mode
- * and a subtle low-contrast hairline in dark mode.
+ * Rim highlight of thicker glass panels: [LocalGlassPanelHighlight], else a low-alpha directional specular arc.
  */
 @Composable
 @ReadOnlyComposable
-fun glassPanelHighlight(): Highlight = LocalGlassPanelHighlight.current ?: if (isGlassDark()) {
-    Highlight(
-        width = 0.5.dp,
-        alpha = 1f,
-        style = HighlightStyle.Plain(
-            color = Color.White.copy(alpha = 0.08f),
-            blendMode = DrawScope.DefaultBlendMode,
-        ),
-    )
-} else {
-    Highlight.Plain
-}
+fun glassPanelHighlight(): Highlight = LocalGlassPanelHighlight.current ?: Highlight(
+    width = 0.5.dp,
+    alpha = if (isGlassDark()) 0.02f else 0.04f,
+    style = HighlightStyle.Default(
+        color = Color.White,
+        blendMode = DrawScope.DefaultBlendMode,
+    ),
+)
 
 @Composable
 @ReadOnlyComposable

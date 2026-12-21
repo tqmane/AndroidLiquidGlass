@@ -24,6 +24,9 @@ enum class CatalogDestination {
     CustomGlass,
     UIKit,
     UIKitPickers,
+    UIKitLists,
+    UIKitCompositions,
+    UIKitControls,
 
     LockScreen,
     DynamicIsland,

@@ -25,7 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -53,17 +56,21 @@ fun LiquidPageControl(
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
     alwaysShowPlatter: Boolean = false,
+    showPlatterOnInteraction: Boolean = true,
     indicatorColor: Color = Color.White.copy(alpha = 0.3f),
     currentIndicatorColor: Color = Color.White,
+    indicatorPainters: List<Painter?>? = null,
+    timerProgress: Float? = null,
     highlight: Highlight? = glassHighlight(),
 ) {
     val glass = LocalLiquidGlassStyle.current
     if (pageCount <= 0) return
-    val pitch = 16.dp
-    val dot = 7.dp
+    val pitchValue = minOf(16f, (300f / pageCount).coerceAtLeast(7.5f))
+    val pitch = pitchValue.dp
+    val dot = minOf(7f, pitchValue * 0.52f).dp
     var interacting by remember { mutableStateOf(false) }
     val platter by animateFloatAsState(
-        if (interacting || alwaysShowPlatter) 1f else 0f,
+        if ((interacting && showPlatterOnInteraction) || alwaysShowPlatter) 1f else 0f,
         spring(0.8f, 500f)
     )
     val animatedPage by animateFloatAsState(currentPage.toFloat(), spring(0.8f, 600f))
@@ -141,15 +148,48 @@ fun LiquidPageControl(
             val pitchPx = pitch.toPx()
             val dotPx = dot.toPx()
             val cy = size.height / 2f
-            for (i in 0 until pageCount) {
-                val cx = pitchPx * i + pitchPx / 2f
-                val emphasis = (1f - kotlin.math.abs(animatedPage - i)).coerceIn(0f, 1f)
-                drawCircle(
-                    lerpColor(indicatorColor, currentIndicatorColor, emphasis),
-                    radius = dotPx / 2f,
-                    center = Offset(cx, cy)
-                )
-            }
+                for (i in 0 until pageCount) {
+                    val cx = pitchPx * i + pitchPx / 2f
+                    val emphasis = (1f - kotlin.math.abs(animatedPage - i)).coerceIn(0f, 1f)
+                    val tint = lerpColor(indicatorColor, currentIndicatorColor, emphasis)
+                    val edgeDistance = minOf(i, pageCount - i - 1)
+                    val edgeScale = if (pageCount > 8) {
+                        lerp(0.55f, 1f, (edgeDistance / 3f).coerceIn(0f, 1f))
+                    } else {
+                        1f
+                    }
+                    val pageDot = dotPx * edgeScale
+                    val painter = indicatorPainters?.getOrNull(i)
+                    if (painter != null) {
+                        val imageSize = pageDot * 1.55f
+                        val imageTint = if (i == currentPage) currentIndicatorColor else indicatorColor
+                        translate(cx - imageSize / 2f, cy - imageSize / 2f) {
+                            with(painter) {
+                                draw(
+                                    size = Size(imageSize, imageSize),
+                                    colorFilter = ColorFilter.tint(imageTint),
+                                )
+                            }
+                        }
+                    } else if (i == currentPage && timerProgress != null) {
+                        val fullWidth = dotPx + 14.dp.toPx()
+                        val progressWidth = dotPx + (fullWidth - dotPx) * timerProgress.coerceIn(0f, 1f)
+                        drawRoundRect(
+                            currentIndicatorColor.copy(alpha = 0.24f),
+                            topLeft = Offset(cx - fullWidth / 2f, cy - dotPx / 2f),
+                            size = Size(fullWidth, dotPx),
+                            cornerRadius = CornerRadius(dotPx / 2f),
+                        )
+                        drawRoundRect(
+                            currentIndicatorColor,
+                            topLeft = Offset(cx - progressWidth / 2f, cy - dotPx / 2f),
+                            size = Size(progressWidth, dotPx),
+                            cornerRadius = CornerRadius(dotPx / 2f),
+                        )
+                    } else {
+                        drawCircle(tint, radius = pageDot / 2f, center = Offset(cx, cy))
+                    }
+                }
         }
     }
 }

@@ -65,6 +65,9 @@ fun HomeContent(onNavigate: (CatalogDestination) -> Unit) {
 
             Subtitle("UIKit patterns")
             ListItem({ onNavigate(CatalogDestination.UIKitPickers) }, "UIKit: pickers & text input")
+            ListItem({ onNavigate(CatalogDestination.UIKitLists) }, "UIKit: lists & cells")
+            ListItem({ onNavigate(CatalogDestination.UIKitCompositions) }, "UIKit: compositions")
+            ListItem({ onNavigate(CatalogDestination.UIKitControls) }, "UIKit: controls")
 
             Subtitle("System UIs")
             ListItem({ onNavigate(CatalogDestination.DynamicIsland) }, "Dynamic Island & Live Activities")

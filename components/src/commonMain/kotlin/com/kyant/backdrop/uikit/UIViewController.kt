@@ -1,5 +1,7 @@
 package com.kyant.backdrop.uikit
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
@@ -9,23 +11,30 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.catalog.components.LiquidActionSheet
@@ -39,6 +48,7 @@ import com.kyant.backdrop.catalog.components.LiquidMenuAnchor
 import com.kyant.backdrop.catalog.components.LiquidMenuIcons
 import com.kyant.backdrop.catalog.components.LiquidSheet
 import com.kyant.backdrop.catalog.components.LiquidSheetScope
+import com.kyant.backdrop.catalog.components.LocalSheetRecedeProgress
 import com.kyant.backdrop.catalog.components.LocalGlassBackdrop
 import com.kyant.backdrop.catalog.components.LocalLiquidGlassStyle
 import com.kyant.backdrop.catalog.components.SheetDetent
@@ -62,6 +72,7 @@ internal sealed interface UIPresentedModal {
         val prefersGrabberVisible: Boolean,
         val formSheetMaxHeight: Dp,
         val allowFormSheet: Boolean = true,
+        val isUndimmed: Boolean = false,
         val content: @Composable LiquidSheetScope.() -> Unit,
     ) : UIPresentedModal
 
@@ -90,6 +101,17 @@ internal sealed interface UIPresentedModal {
     ) : UIPresentedModal
 }
 
+@Stable
+internal class ModalEntry(
+    val modal: UIPresentedModal,
+    val visible: MutableState<Boolean> = mutableStateOf(true),
+) {
+    val sheetExpansion = mutableFloatStateOf(0f)
+}
+
+internal fun shouldRecedeSheet(coveredByAnotherSheet: Boolean, expansion: Float): Boolean =
+    coveredByAnotherSheet && expansion >= 0.95f
+
 /**
  * Imperative presentation controller modeled after Apple UIKit's `UIViewController`.
  *
@@ -107,14 +129,11 @@ class UIViewController private constructor(private val isDetached: Boolean) {
     }
 
     private var nextId by mutableIntStateOf(1)
-    internal var activeModal by mutableStateOf<UIPresentedModal?>(null)
-        private set
-    internal var modalVisible by mutableStateOf(false)
-        private set
-    private val pendingQueue = ArrayDeque<UIPresentedModal>()
+    internal val modalStack: SnapshotStateList<ModalEntry> = mutableStateListOf()
+    private var dismissAllPending = false
 
     val isPresenting: Boolean
-        get() = activeModal != null && modalVisible
+        get() = modalStack.any { it.visible.value }
 
     /** Presents a [UIAlertController] (`.Alert` or `.ActionSheet`), optionally anchored to [sourceBounds] on regular widths. */
     fun present(
@@ -131,6 +150,7 @@ class UIViewController private constructor(private val isDetached: Boolean) {
         prefersGrabberVisible: Boolean = true,
         formSheetMaxHeight: Dp = 635.dp,
         allowFormSheet: Boolean = true,
+        isUndimmed: Boolean = false,
         content: @Composable LiquidSheetScope.() -> Unit,
     ) {
         enqueueOrShow(
@@ -141,6 +161,7 @@ class UIViewController private constructor(private val isDetached: Boolean) {
                 prefersGrabberVisible = prefersGrabberVisible,
                 formSheetMaxHeight = formSheetMaxHeight,
                 allowFormSheet = allowFormSheet,
+                isUndimmed = isUndimmed,
                 content = content,
             )
         )
@@ -176,44 +197,47 @@ class UIViewController private constructor(private val isDetached: Boolean) {
         enqueueOrShow(UIPresentedModal.Popover(nextId++, alignment, offset, transformOrigin, width, content))
     }
 
-    /** Dismisses the currently presented modal with iOS spring physics, advancing to any queued presentation afterward. */
+    /** Dismisses the top modal with iOS spring physics. */
     fun dismiss() {
-        modalVisible = false
+        modalStack.lastOrNull()
+            ?.takeIf { it.visible.value }
+            ?.visible
+            ?.value = false
     }
 
-    /** Clears both the active presentation and any queued presentations. */
+    /** Dismisses every modal in stack order, from top to bottom. */
     fun dismissAll() {
-        pendingQueue.clear()
-        modalVisible = false
+        val top = modalStack.lastOrNull() ?: return
+        dismissAllPending = true
+        top.visible.value = false
     }
 
     private fun enqueueOrShow(modal: UIPresentedModal) {
         check(!isDetached) {
             "No UIViewController host: present from inside UIGlassScene, UIGlassHost, UINavigationScaffold, or UITabBarController."
         }
-        if (activeModal == null) {
-            activeModal = modal
-            modalVisible = true
-        } else if (!modalVisible) {
-            pendingQueue.addLast(modal)
-        } else {
-            pendingQueue.addLast(modal)
-            modalVisible = false
-        }
+        dismissAllPending = false
+        modalStack.add(ModalEntry(modal))
     }
 
-    internal suspend fun settleDismissalIfNeeded() {
-        if (!modalVisible && activeModal != null) {
-            // Allow exit spring animation (~220 ms) to finish before unmounting or showing the next modal.
-            delay(230)
-            if (!modalVisible) {
-                val next = pendingQueue.removeFirstOrNull()
-                activeModal = next
-                if (next != null) {
-                    modalVisible = true
-                }
+    internal suspend fun settleDismissalIfNeeded(entry: ModalEntry) {
+        if (modalStack.lastOrNull() !== entry || entry.visible.value) return
+        delay(230)
+        popDismissedTop(entry)
+    }
+
+    internal fun popDismissedTop(entry: ModalEntry): Boolean {
+        if (modalStack.lastOrNull() !== entry || entry.visible.value) return false
+        modalStack.removeAt(modalStack.lastIndex)
+        if (dismissAllPending) {
+            val next = modalStack.lastOrNull()
+            if (next == null) {
+                dismissAllPending = false
+            } else {
+                next.visible.value = false
             }
         }
+        return true
     }
 }
 
@@ -241,8 +265,17 @@ class UIViewControllerScope internal constructor(
         prefersGrabberVisible: Boolean = true,
         formSheetMaxHeight: Dp = 635.dp,
         allowFormSheet: Boolean = true,
+        isUndimmed: Boolean = false,
         content: @Composable LiquidSheetScope.() -> Unit,
-    ) = viewController.presentSheet(title, detents, prefersGrabberVisible, formSheetMaxHeight, allowFormSheet, content)
+    ) = viewController.presentSheet(
+        title,
+        detents,
+        prefersGrabberVisible,
+        formSheetMaxHeight,
+        allowFormSheet,
+        isUndimmed,
+        content,
+    )
 
     fun dismiss() = viewController.dismiss()
 }
@@ -338,96 +371,139 @@ internal fun BoxScope.UIModalHost(
     viewController: UIViewController,
     backdrop: Backdrop,
 ) {
-    val modal = viewController.activeModal
-    val visible = viewController.modalVisible
-    LaunchedEffect(visible, modal?.id) {
-        viewController.settleDismissalIfNeeded()
+    val entries = viewController.modalStack.toList()
+    val topEntry = entries.lastOrNull()
+    LaunchedEffect(topEntry?.modal?.id, topEntry?.visible?.value) {
+        if (topEntry != null) {
+            viewController.settleDismissalIfNeeded(topEntry)
+        }
     }
-    if (modal == null) return
+    if (entries.isEmpty()) return
 
-    when (modal) {
-        is UIPresentedModal.Alert -> {
-            val ctrl = modal.controller
-            when (ctrl.preferredStyle) {
-                UIAlertController.Style.Alert -> {
-                    LiquidAlert(
-                        visible = visible,
-                        onDismissRequest = viewController::dismiss,
-                        backdrop = backdrop,
-                        title = ctrl.title.orEmpty(),
-                        message = ctrl.message,
-                        actions = ctrl.resolvedActions(),
-                        textFields = ctrl.resolvedTextFields(),
-                        cancelable = ctrl.isCancelable,
-                        content = ctrl.customContent,
-                    )
-                }
-                UIAlertController.Style.ActionSheet -> {
-                    LiquidActionSheet(
-                        visible = visible,
-                        onDismissRequest = viewController::dismiss,
-                        backdrop = backdrop,
-                        title = ctrl.title,
-                        message = ctrl.message,
-                        actions = ctrl.resolvedActions(),
-                        anchorBounds = modal.sourceBounds,
-                        cancelable = ctrl.isCancelable,
-                    )
-                }
-            }
+    var lowerModalBackdrop = backdrop
+    entries.forEachIndexed { index, entry ->
+        val entryBackdrop = lowerModalBackdrop
+        val entryLayerBackdrop = rememberLayerBackdrop()
+        lowerModalBackdrop = rememberCombinedBackdrop(entryBackdrop, entryLayerBackdrop)
+        val visible = entry.visible.value
+        val coveredByAnotherSheet = entries.drop(index + 1).any {
+            it.visible.value && it.modal is UIPresentedModal.Sheet
         }
-        is UIPresentedModal.Sheet -> {
-            LiquidSheet(
-                visible = visible,
-                onDismissRequest = viewController::dismiss,
-                backdrop = backdrop,
-                detents = modal.detents,
-                showGrabber = modal.prefersGrabberVisible,
-                title = modal.title,
-                formSheetMaxHeight = modal.formSheetMaxHeight,
-                allowFormSheet = modal.allowFormSheet,
-                content = { CompositionLocalProvider(LocalUISheetScope provides this) { modal.content(this) } },
-            )
-        }
-        is UIPresentedModal.AnchoredMenu -> {
-            LiquidAnchoredMenu(
-                expanded = visible,
-                onDismissRequest = viewController::dismiss,
-                backdrop = backdrop,
-                anchor = modal.anchor,
-                entries = modal.menu.toMenuEntries(),
-                width = modal.width,
-                checkmarkPlacement = modal.menu.resolvedCheckmarkPlacement(),
-            )
-        }
-        is UIPresentedModal.ContextMenu -> {
-            LiquidContextMenu(
-                expanded = visible,
-                onDismissRequest = viewController::dismiss,
-                backdrop = backdrop,
-                anchorBounds = modal.state.bounds,
-                entries = modal.menu.toMenuEntries(),
-                state = modal.state,
-                icons = LiquidMenuIcons(),
-                checkmarkPlacement = modal.menu.resolvedCheckmarkPlacement(),
-                previewSize = modal.previewSize,
-                preview = modal.preview,
-            )
-        }
-        is UIPresentedModal.Popover -> {
-            LiquidGlassPopup(
-                visible = visible,
-                onDismissRequest = viewController::dismiss,
-                backdrop = backdrop,
-                alignment = modal.alignment,
-                modifier = Modifier.width(modal.width),
-                offset = modal.offset,
-                transformOrigin = modal.transformOrigin,
-                dim = false,
-                paneTitle = "Popover",
+        val scaleBehindSheet = coveredByAnotherSheet && entry.sheetExpansion.floatValue >= 0.95f
+
+        CompositionLocalProvider(
+            LocalGlassBackdrop provides entryBackdrop,
+            LocalUIModalSurface provides true,
+        ) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .layerBackdrop(entryLayerBackdrop),
             ) {
-                Box(Modifier.padding(16.dp)) {
-                    this@LiquidGlassPopup.apply { modal.content(this) }
+                when (val modal = entry.modal) {
+                is UIPresentedModal.Alert -> {
+                    val ctrl = modal.controller
+                    when (ctrl.preferredStyle) {
+                        UIAlertController.Style.Alert -> {
+                            LiquidAlert(
+                                visible = visible,
+                                onDismissRequest = viewController::dismiss,
+                                backdrop = entryBackdrop,
+                                title = ctrl.title.orEmpty(),
+                                message = ctrl.message,
+                                actions = ctrl.resolvedActions(),
+                                textFields = ctrl.resolvedTextFields(),
+                                cancelable = ctrl.isCancelable,
+                                dismissOnOutsideClick = ctrl.isCancelable,
+                                content = ctrl.customContent,
+                            )
+                        }
+                        UIAlertController.Style.ActionSheet -> {
+                            LiquidActionSheet(
+                                visible = visible,
+                                onDismissRequest = viewController::dismiss,
+                                backdrop = entryBackdrop,
+                                title = ctrl.title,
+                                message = ctrl.message,
+                                actions = ctrl.resolvedActions(),
+                                anchorBounds = modal.sourceBounds,
+                                cancelable = ctrl.isCancelable,
+                            )
+                        }
+                    }
+                }
+                is UIPresentedModal.Sheet -> {
+                    val recedeProgress by animateFloatAsState(
+                        targetValue = if (shouldRecedeSheet(coveredByAnotherSheet, entry.sheetExpansion.floatValue)) 1f else 0f,
+                        animationSpec = spring(dampingRatio = 0.86f, stiffness = 300f, visibilityThreshold = 0.001f),
+                    )
+                    CompositionLocalProvider(LocalSheetRecedeProgress provides recedeProgress) {
+                        LiquidSheet(
+                            visible = visible,
+                            onDismissRequest = viewController::dismiss,
+                            backdrop = entryBackdrop,
+                            modifier = Modifier.graphicsLayer {
+                                val scale = 1f - 0.08f * recedeProgress
+                                scaleX = scale
+                                scaleY = scale
+                                translationY = 10.dp.toPx() * recedeProgress
+                                transformOrigin = TransformOrigin(0.5f, 0f)
+                            },
+                            detents = modal.detents,
+                            showGrabber = modal.prefersGrabberVisible,
+                            title = modal.title,
+                            formSheetMaxHeight = modal.formSheetMaxHeight,
+                            allowFormSheet = modal.allowFormSheet,
+                            isUndimmed = modal.isUndimmed,
+                            content = {
+                                SideEffect { entry.sheetExpansion.floatValue = expansion }
+                                CompositionLocalProvider(LocalUISheetScope provides this) { modal.content(this) }
+                            },
+                        )
+                    }
+                }
+                is UIPresentedModal.AnchoredMenu -> {
+                    LiquidAnchoredMenu(
+                        expanded = visible,
+                        onDismissRequest = viewController::dismiss,
+                        backdrop = entryBackdrop,
+                        anchor = modal.anchor,
+                        entries = modal.menu.toMenuEntries(),
+                        width = modal.width,
+                        checkmarkPlacement = modal.menu.resolvedCheckmarkPlacement(),
+                    )
+                }
+                is UIPresentedModal.ContextMenu -> {
+                    LiquidContextMenu(
+                        expanded = visible,
+                        onDismissRequest = viewController::dismiss,
+                        backdrop = entryBackdrop,
+                        anchorBounds = modal.state.bounds,
+                        entries = modal.menu.toMenuEntries(),
+                        state = modal.state,
+                        icons = LiquidMenuIcons(),
+                        checkmarkPlacement = modal.menu.resolvedCheckmarkPlacement(),
+                        previewSize = modal.previewSize,
+                        preview = modal.preview,
+                    )
+                }
+                is UIPresentedModal.Popover -> {
+                    LiquidGlassPopup(
+                        visible = visible,
+                        onDismissRequest = viewController::dismiss,
+                        backdrop = entryBackdrop,
+                        alignment = modal.alignment,
+                        modifier = Modifier.width(modal.width),
+                        offset = modal.offset,
+                        transformOrigin = modal.transformOrigin,
+                        dim = false,
+                        paneTitle = "Popover",
+                    ) {
+                        Box(Modifier.padding(16.dp)) {
+                            this@LiquidGlassPopup.apply { modal.content(this) }
+                        }
+                    }
+                }
                 }
             }
         }

@@ -3,6 +3,7 @@ package com.kyant.backdrop.uikit
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -10,9 +11,11 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
@@ -23,6 +26,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +58,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.catalog.components.ActivityIndicatorSize
 import com.kyant.backdrop.catalog.components.GlassColors
 import com.kyant.backdrop.catalog.components.GlassIcon
+import com.kyant.backdrop.catalog.components.GlassIcons
 import com.kyant.backdrop.catalog.components.LiquidActivityIndicator
 import com.kyant.backdrop.catalog.components.LocalGlassBackdrop
 import com.kyant.backdrop.catalog.components.LocalLiquidGlassStyle
@@ -102,6 +108,9 @@ data class UIButtonConfiguration(
     val baseForegroundColor: Color = Color.Unspecified,
     val showsActivityIndicator: Boolean = false,
     val contentInsets: PaddingValues? = null,
+    val titleAlignment: TitleAlignment = TitleAlignment.Automatic,
+    val indicator: Indicator = Indicator.Automatic,
+    val role: Role = Role.Normal,
 ) {
     enum class Material {
         Glass,
@@ -113,6 +122,7 @@ data class UIButtonConfiguration(
         Tinted,
         Filled,
         Bordered,
+        BorderedTinted,
         BorderedProminent,
     }
 
@@ -139,6 +149,12 @@ data class UIButtonConfiguration(
         Fixed,
     }
 
+    enum class TitleAlignment { Automatic, Leading, Center, Trailing }
+
+    enum class Indicator { Automatic, None, Popup }
+
+    enum class Role { Normal, Primary, Cancel, Destructive }
+
     internal val usesGlass: Boolean
         get() = material == Material.Glass ||
             material == Material.ClearGlass ||
@@ -149,14 +165,15 @@ data class UIButtonConfiguration(
         get() = material == Material.ProminentGlass ||
             material == Material.ProminentClearGlass ||
             material == Material.Filled ||
-            material == Material.BorderedProminent
+            material == Material.BorderedProminent ||
+            role == Role.Primary
 
     internal val isClearGlass: Boolean
         get() = material == Material.ClearGlass || material == Material.ProminentClearGlass
 
     internal fun resolvedShape(): Shape = when (cornerStyle) {
         CornerStyle.Capsule -> Capsule()
-        CornerStyle.Dynamic -> Capsule()
+        CornerStyle.Dynamic -> RoundedRectangle(buttonSize.minHeight * 0.28f)
         CornerStyle.Small -> RoundedRectangle(8.dp)
         CornerStyle.Medium -> RoundedRectangle(12.dp)
         CornerStyle.Large -> RoundedRectangle(18.dp)
@@ -283,6 +300,19 @@ data class UIButtonConfiguration(
             buttonSize = size,
         )
 
+        fun borderedTinted(
+            title: String? = null,
+            image: ImageVector? = null,
+            tintColor: Color = Color.Unspecified,
+            size: Size = Size.Medium,
+        ): UIButtonConfiguration = UIButtonConfiguration(
+            material = Material.BorderedTinted,
+            title = title,
+            image = image,
+            baseBackgroundColor = tintColor,
+            buttonSize = size,
+        )
+
         fun borderedProminent(
             title: String? = null,
             image: ImageVector? = null,
@@ -295,6 +325,12 @@ data class UIButtonConfiguration(
             baseBackgroundColor = tintColor,
             buttonSize = size,
         )
+
+        fun borderless(
+            title: String? = null,
+            image: ImageVector? = null,
+            size: Size = Size.Medium,
+        ): UIButtonConfiguration = plain(title = title, image = image, size = size)
     }
 }
 
@@ -315,37 +351,129 @@ fun UIButton(
     showsMenuAsPrimaryAction: Boolean = false,
     contentDescription: String? = configuration.title,
     backdrop: Backdrop = LocalGlassBackdrop.current,
+    isSelected: Boolean? = null,
+    onSelectedChange: ((Boolean) -> Unit)? = null,
+    changesSelectionAsPrimaryAction: Boolean = false,
     onClick: () -> Unit = {},
 ) {
     val viewController = LocalUIViewController.current
     val menuAnchor = rememberLiquidMenuAnchor()
     val currentClick by rememberUpdatedState(onClick)
-    val currentMenu by rememberUpdatedState(menu)
-
-    val isIconOnly = configuration.title.isNullOrEmpty() &&
-        configuration.subtitle.isNullOrEmpty() &&
-        (configuration.image != null || configuration.showsActivityIndicator)
-
+    val currentSelectionChange by rememberUpdatedState(onSelectedChange)
     val accent = GlassColors.accent()
+
+    fun selectedTitle(menu: UIMenu): String? {
+        menu.children.forEach { child ->
+            when (child) {
+                is UIAction -> if (child.state == UIAction.State.On) return child.title
+                is UIMenu -> selectedTitle(child)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    var pickedMenuTitle by remember(menu) {
+        mutableStateOf(menu?.let(::selectedTitle) ?: configuration.title)
+    }
+    var localMenuSelection by remember(menu) { mutableStateOf(false) }
+    fun wrappingMenu(source: UIMenu): UIMenu = source.copy(
+        children = source.children.map { child ->
+            when (child) {
+                is UIAction -> child.copy(
+                    handler = {
+                        child.handler()
+                        pickedMenuTitle = child.title
+                        localMenuSelection = true
+                        currentSelectionChange?.invoke(true)
+                    },
+                )
+                is UIMenu -> wrappingMenu(child)
+            }
+        },
+    )
+    val routedMenu = if (changesSelectionAsPrimaryAction) menu?.let(::wrappingMenu) else menu
+    val currentMenu by rememberUpdatedState(routedMenu)
+    val menuTitle = if (changesSelectionAsPrimaryAction) {
+        if (localMenuSelection) pickedMenuTitle else menu?.let(::selectedTitle) ?: pickedMenuTitle
+    } else {
+        null
+    }
+    val primaryMaterial = if (configuration.role == UIButtonConfiguration.Role.Primary) {
+        when (configuration.material) {
+            UIButtonConfiguration.Material.Glass -> UIButtonConfiguration.Material.ProminentGlass
+            UIButtonConfiguration.Material.ClearGlass -> UIButtonConfiguration.Material.ProminentClearGlass
+            UIButtonConfiguration.Material.Bordered -> UIButtonConfiguration.Material.BorderedProminent
+            UIButtonConfiguration.Material.ProminentGlass,
+            UIButtonConfiguration.Material.ProminentClearGlass,
+            UIButtonConfiguration.Material.Filled,
+            UIButtonConfiguration.Material.BorderedProminent -> configuration.material
+            else -> UIButtonConfiguration.Material.Filled
+        }
+    } else {
+        configuration.material
+    }
+    val effectiveMaterial = when (isSelected) {
+        true -> UIButtonConfiguration.Material.Filled
+        false -> UIButtonConfiguration.Material.Tinted
+        null -> primaryMaterial
+    }
+    val isProminentMaterial = effectiveMaterial == UIButtonConfiguration.Material.ProminentGlass ||
+        effectiveMaterial == UIButtonConfiguration.Material.ProminentClearGlass ||
+        effectiveMaterial == UIButtonConfiguration.Material.Filled ||
+        effectiveMaterial == UIButtonConfiguration.Material.BorderedProminent
+    val destructiveColor = Color(0xFFFF3B30)
+    val renderedConfiguration = configuration.copy(
+        material = effectiveMaterial,
+        title = menuTitle ?: configuration.title,
+        indicator = if (
+            configuration.indicator == UIButtonConfiguration.Indicator.Automatic &&
+            menu != null &&
+            changesSelectionAsPrimaryAction
+        ) {
+            UIButtonConfiguration.Indicator.Popup
+        } else {
+            configuration.indicator
+        },
+        baseBackgroundColor = when {
+            isSelected != null -> configuration.baseBackgroundColor.takeIf { it.isSpecified } ?: accent
+            configuration.role == UIButtonConfiguration.Role.Destructive &&
+                isProminentMaterial &&
+                !configuration.baseBackgroundColor.isSpecified -> destructiveColor
+            else -> configuration.baseBackgroundColor
+        },
+        baseForegroundColor = when {
+            isSelected == false && !configuration.baseForegroundColor.isSpecified -> accent
+            configuration.role == UIButtonConfiguration.Role.Destructive &&
+                !isProminentMaterial &&
+                !configuration.baseForegroundColor.isSpecified -> destructiveColor
+            configuration.role == UIButtonConfiguration.Role.Cancel &&
+                !configuration.baseForegroundColor.isSpecified -> GlassColors.secondaryLabel()
+            else -> configuration.baseForegroundColor
+        },
+    )
+    val isIconOnly = renderedConfiguration.title.isNullOrEmpty() &&
+        renderedConfiguration.subtitle.isNullOrEmpty() &&
+        (renderedConfiguration.image != null || renderedConfiguration.showsActivityIndicator)
+
     val resolvedTint = when {
-        configuration.baseBackgroundColor.isSpecified -> configuration.baseBackgroundColor
-        configuration.isProminent -> accent
+        renderedConfiguration.baseBackgroundColor.isSpecified -> renderedConfiguration.baseBackgroundColor
+        renderedConfiguration.isProminent -> accent
         else -> Color.Unspecified
     }
     val resolvedForeground = when {
-        configuration.baseForegroundColor.isSpecified -> configuration.baseForegroundColor
-        configuration.isProminent -> Color.White
-        configuration.material == UIButtonConfiguration.Material.Plain ||
-            configuration.material == UIButtonConfiguration.Material.Tinted ||
-            configuration.material == UIButtonConfiguration.Material.Bordered -> {
-            if (configuration.baseBackgroundColor.isSpecified) configuration.baseBackgroundColor else accent
+        renderedConfiguration.baseForegroundColor.isSpecified -> renderedConfiguration.baseForegroundColor
+        renderedConfiguration.isProminent -> Color.White
+        renderedConfiguration.material == UIButtonConfiguration.Material.Plain ||
+            renderedConfiguration.material == UIButtonConfiguration.Material.Tinted ||
+            renderedConfiguration.material == UIButtonConfiguration.Material.BorderedTinted -> {
+            if (renderedConfiguration.baseBackgroundColor.isSpecified) renderedConfiguration.baseBackgroundColor else accent
         }
         else -> GlassColors.label()
     }
 
-    val sizeSpec = configuration.buttonSize
-    val shape = configuration.resolvedShape()
-    val insets = configuration.contentInsets ?: if (isIconOnly) {
+    val sizeSpec = renderedConfiguration.buttonSize
+    val shape = renderedConfiguration.resolvedShape()
+    val insets = renderedConfiguration.contentInsets ?: if (isIconOnly) {
         PaddingValues(0.dp)
     } else {
         PaddingValues(horizontal = sizeSpec.horizontalPadding, vertical = sizeSpec.verticalPadding)
@@ -357,10 +485,13 @@ fun UIButton(
             viewController.presentMenu(menuAnchor, m)
         } else {
             currentClick()
+            if (changesSelectionAsPrimaryAction) {
+                currentSelectionChange?.invoke(!(isSelected ?: false))
+            }
         }
     }
 
-    if (configuration.usesGlass) {
+    if (renderedConfiguration.usesGlass) {
         val glass = LocalLiquidGlassStyle.current
         val isLight = !isGlassDark()
         val highlight = glassHighlight()
@@ -391,9 +522,9 @@ fun UIButton(
                     shape = { shape },
                     effects = {
                         vibrancy()
-                        val blurDp = if (configuration.isClearGlass) 1.dp else 2.dp
-                        val refH = if (configuration.isClearGlass) 14.dp else 12.dp
-                        val refA = if (configuration.isClearGlass) 28.dp else 24.dp
+                        val blurDp = if (renderedConfiguration.isClearGlass) 1.dp else 2.dp
+                        val refH = if (renderedConfiguration.isClearGlass) 14.dp else 12.dp
+                        val refA = if (renderedConfiguration.isClearGlass) 28.dp else 24.dp
                         blur(blurDp.toPx() * glass.blur)
                         lens(refH.toPx() * glass.refraction, refA.toPx() * glass.refraction, chromaticAberration = true)
                     },
@@ -410,12 +541,16 @@ fun UIButton(
                         }
                     },
                     onDrawSurface = {
-                        val opacityScale = (if (configuration.isClearGlass) 0.45f else 1f) * glass.opacity
+                        val opacityScale = (if (renderedConfiguration.isClearGlass) 0.45f else 1f) * glass.opacity
                         if (resolvedTint.isSpecified) {
                             drawRect(resolvedTint, blendMode = BlendMode.Hue)
                             drawRect(
                                 resolvedTint.copy(
-                                    alpha = ((if (configuration.isClearGlass) 0.52f else 0.75f) * glass.opacity).coerceIn(0f, 1f)
+                                    alpha = (
+                                        resolvedTint.alpha *
+                                            (if (renderedConfiguration.isClearGlass) 0.52f else 0.75f) *
+                                            glass.opacity
+                                        ).coerceIn(0f, 1f)
                                 )
                             )
                         }
@@ -424,7 +559,7 @@ fun UIButton(
                 )
                 .semantics {
                     role = Role.Button
-                    if (contentDescription != null) this.contentDescription = contentDescription
+                    (renderedConfiguration.title ?: contentDescription)?.let { this.contentDescription = it }
                     if (!enabled) disabled()
                     if (enabled) {
                         onClick { primaryAction(); true }
@@ -470,23 +605,24 @@ fun UIButton(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            UIButtonInnerContent(configuration, resolvedForeground)
+            UIButtonInnerContent(renderedConfiguration, resolvedForeground)
         }
     } else {
         val interaction = remember { MutableInteractionSource() }
         val pressed by interaction.collectIsPressedAsState()
         val press by animateFloatAsState(if (pressed) 1f else 0f, spring(0.7f, 600f))
-        val fill = when (configuration.material) {
+        val fill = when (renderedConfiguration.material) {
             UIButtonConfiguration.Material.Plain -> Color.Transparent
             UIButtonConfiguration.Material.Gray -> GlassColors.fill()
             UIButtonConfiguration.Material.Tinted,
-            UIButtonConfiguration.Material.Bordered -> {
-                val base = if (configuration.baseBackgroundColor.isSpecified) configuration.baseBackgroundColor else accent
+            UIButtonConfiguration.Material.BorderedTinted -> {
+                val base = if (renderedConfiguration.baseBackgroundColor.isSpecified) renderedConfiguration.baseBackgroundColor else accent
                 base.copy(alpha = 0.16f)
             }
+            UIButtonConfiguration.Material.Bordered -> GlassColors.fill()
             UIButtonConfiguration.Material.Filled,
             UIButtonConfiguration.Material.BorderedProminent -> {
-                if (configuration.baseBackgroundColor.isSpecified) configuration.baseBackgroundColor else accent
+                if (renderedConfiguration.baseBackgroundColor.isSpecified) renderedConfiguration.baseBackgroundColor else accent
             }
             else -> Color.Transparent
         }
@@ -516,7 +652,7 @@ fun UIButton(
                 .then(if (!isIconOnly) Modifier.padding(insets) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
-            UIButtonInnerContent(configuration, resolvedForeground)
+            UIButtonInnerContent(renderedConfiguration, resolvedForeground)
         }
     }
 }
@@ -536,6 +672,9 @@ fun UIButton(
     menu: UIMenu? = null,
     showsMenuAsPrimaryAction: Boolean = false,
     backdrop: Backdrop = LocalGlassBackdrop.current,
+    isSelected: Boolean? = null,
+    onSelectedChange: ((Boolean) -> Unit)? = null,
+    changesSelectionAsPrimaryAction: Boolean = false,
     onClick: () -> Unit = {},
 ) {
     val config = if (prominent) {
@@ -551,6 +690,9 @@ fun UIButton(
         menu = menu,
         showsMenuAsPrimaryAction = showsMenuAsPrimaryAction,
         backdrop = backdrop,
+        isSelected = isSelected,
+        onSelectedChange = onSelectedChange,
+        changesSelectionAsPrimaryAction = changesSelectionAsPrimaryAction,
     )
 }
 
@@ -569,6 +711,9 @@ fun UIButton(
     menu: UIMenu? = null,
     showsMenuAsPrimaryAction: Boolean = menu != null,
     backdrop: Backdrop = LocalGlassBackdrop.current,
+    isSelected: Boolean? = null,
+    onSelectedChange: ((Boolean) -> Unit)? = null,
+    changesSelectionAsPrimaryAction: Boolean = false,
     onClick: () -> Unit = {},
 ) {
     val config = if (prominent) {
@@ -585,6 +730,35 @@ fun UIButton(
         showsMenuAsPrimaryAction = showsMenuAsPrimaryAction,
         contentDescription = contentDescription,
         backdrop = backdrop,
+        isSelected = isSelected,
+        onSelectedChange = onSelectedChange,
+        changesSelectionAsPrimaryAction = changesSelectionAsPrimaryAction,
+    )
+}
+
+enum class UISystemButtonType { System, DetailDisclosure, ContactAdd, Close }
+
+@Composable
+fun UISystemButton(
+    type: UISystemButtonType,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    backdrop: Backdrop = LocalGlassBackdrop.current,
+    onClick: () -> Unit,
+) {
+    val configuration = when (type) {
+        UISystemButtonType.System -> UIButtonConfiguration.plain(title = "Button")
+        UISystemButtonType.DetailDisclosure -> UIButtonConfiguration.plain(image = GlassIcons.ChevronRight)
+        UISystemButtonType.ContactAdd -> UIButtonConfiguration.plain(image = GlassIcons.PersonCircle)
+        UISystemButtonType.Close -> UIButtonConfiguration.plain(image = GlassIcons.Close)
+    }
+    UIButton(
+        configuration = configuration,
+        modifier = modifier,
+        enabled = enabled,
+        contentDescription = type.name,
+        backdrop = backdrop,
+        onClick = onClick,
     )
 }
 
@@ -615,15 +789,37 @@ private fun UIButtonInnerContent(
         else -> null
     }
 
-    val hasText = !configuration.title.isNullOrEmpty() || !configuration.subtitle.isNullOrEmpty()
-    val textBlock: @Composable () -> Unit = {
-        Column(
-            horizontalAlignment = if (configuration.imagePlacement == NSDirectionalRectEdge.Top || configuration.imagePlacement == NSDirectionalRectEdge.Bottom) {
+    val hasText = !configuration.title.isNullOrEmpty() ||
+        !configuration.subtitle.isNullOrEmpty() ||
+        configuration.indicator == UIButtonConfiguration.Indicator.Popup
+    val textAlignment = when (configuration.titleAlignment) {
+        UIButtonConfiguration.TitleAlignment.Automatic ->
+            if (configuration.imagePlacement == NSDirectionalRectEdge.Top || configuration.imagePlacement == NSDirectionalRectEdge.Bottom) {
                 Alignment.CenterHorizontally
             } else {
                 Alignment.Start
             }
-        ) {
+        UIButtonConfiguration.TitleAlignment.Leading -> Alignment.Start
+        UIButtonConfiguration.TitleAlignment.Center -> Alignment.CenterHorizontally
+        UIButtonConfiguration.TitleAlignment.Trailing -> Alignment.End
+    }
+    val textAlignmentInStyle = when (configuration.titleAlignment) {
+        UIButtonConfiguration.TitleAlignment.Automatic ->
+            if (configuration.imagePlacement == NSDirectionalRectEdge.Top || configuration.imagePlacement == NSDirectionalRectEdge.Bottom) {
+                androidx.compose.ui.text.style.TextAlign.Center
+            } else {
+                androidx.compose.ui.text.style.TextAlign.Start
+            }
+        UIButtonConfiguration.TitleAlignment.Leading -> androidx.compose.ui.text.style.TextAlign.Start
+        UIButtonConfiguration.TitleAlignment.Center -> androidx.compose.ui.text.style.TextAlign.Center
+        UIButtonConfiguration.TitleAlignment.Trailing -> androidx.compose.ui.text.style.TextAlign.End
+    }
+    val textAlignmentModifier = if (configuration.titleAlignment == UIButtonConfiguration.TitleAlignment.Automatic) {
+        Modifier
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    val textContent: @Composable ColumnScope.() -> Unit = {
             if (!configuration.title.isNullOrEmpty()) {
                 BasicText(
                     text = configuration.title,
@@ -631,8 +827,10 @@ private fun UIButtonInnerContent(
                         color = foreground,
                         fontSize = sizeSpec.titleSizeSp.sp,
                         fontWeight = if (configuration.isProminent) FontWeight.SemiBold else FontWeight.Medium,
+                        textAlign = textAlignmentInStyle,
                     ),
                     maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
             if (!configuration.subtitle.isNullOrEmpty()) {
@@ -641,10 +839,40 @@ private fun UIButtonInnerContent(
                     style = TextStyle(
                         color = foreground.copy(alpha = 0.72f),
                         fontSize = sizeSpec.subtitleSizeSp.sp,
+                        textAlign = textAlignmentInStyle,
                     ),
                     maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
+    }
+    val textBlock: @Composable () -> Unit = {
+        if (configuration.indicator == UIButtonConfiguration.Indicator.Popup) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    Modifier.weight(1f).then(textAlignmentModifier),
+                    horizontalAlignment = textAlignment,
+                    content = textContent,
+                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy((-5).dp),
+                ) {
+                    BasicText(
+                        "⌃",
+                        style = TextStyle(foreground.copy(alpha = 0.72f), 9.sp, FontWeight.SemiBold),
+                    )
+                    BasicText(
+                        "⌄",
+                        style = TextStyle(foreground.copy(alpha = 0.72f), 9.sp, FontWeight.SemiBold),
+                    )
+                }
+            }
+        } else {
+            Column(textAlignmentModifier, horizontalAlignment = textAlignment, content = textContent)
         }
     }
 

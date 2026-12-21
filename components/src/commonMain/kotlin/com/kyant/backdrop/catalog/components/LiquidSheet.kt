@@ -29,12 +29,15 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -51,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -60,12 +64,15 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
@@ -95,8 +102,33 @@ sealed class SheetDetent {
     }
 }
 
+internal val LocalSheetRecedeProgress = compositionLocalOf { 0f }
+
 internal fun shouldUseFormSheet(allowFormSheet: Boolean, maxWidth: Dp): Boolean =
     allowFormSheet && maxWidth >= 600.dp
+
+internal class LiquidSheetNestedScrollConnection(
+    private val currentTop: () -> Float,
+    private val highestTop: Float,
+    private val dragTo: (Float) -> Unit,
+    private val handlePreFling: suspend (Velocity) -> Velocity,
+) : NestedScrollConnection {
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        val top = currentTop()
+        if (available.y >= 0f || top <= highestTop) return Offset.Zero
+        val next = maxOf(highestTop, top + available.y)
+        dragTo(next)
+        return Offset(0f, next - top)
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (available.y <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
+        dragTo(currentTop() + available.y)
+        return Offset(0f, available.y)
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity = handlePreFling(available)
+}
 
 /**
  * iOS 26 sheet (`UISheetPresentationController`). At partial detents the sheet floats inset
@@ -120,10 +152,12 @@ fun BoxScope.LiquidSheet(
     title: String = "Sheet",
     formSheetMaxHeight: Dp = 635.dp,
     allowFormSheet: Boolean = true,
+    isUndimmed: Boolean = false,
     highlight: Highlight? = glassPanelHighlight(),
     content: @Composable LiquidSheetScope.() -> Unit,
 ) {
     BackHandler(visible) { onDismissRequest() }
+    val recedeProgress = LocalSheetRecedeProgress.current
     Box(Modifier.matchParentSize().zIndex(1f)) {
         val density = LocalDensity.current
         val isLightTheme = !isGlassDark()
@@ -266,7 +300,7 @@ fun BoxScope.LiquidSheet(
                         val top = offsetY.value
                         val denom = (maxH - lowestTop).coerceAtLeast(1f)
                         val presence = ((maxH - top) / denom).coerceIn(0f, 1f)
-                        alpha = lerp(0.12f, 0.3f, expansionAt(top)) * presence
+                        alpha = if (isUndimmed) 0f else lerp(0.12f, 0.3f, expansionAt(top)) * presence
                     }
                     .background(Color.Black)
                     .clickable(interactionSource = null, indication = null) { currentOnDismiss() }
@@ -305,30 +339,20 @@ fun BoxScope.LiquidSheet(
             }
 
             val nestedScroll = remember(stops) {
-                object : NestedScrollConnection {
-                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                        val top = currentTop()
-                        if (available.y >= 0f || top <= highestTop) return Offset.Zero
-                        val next = maxOf(highestTop, top + available.y)
-                        dragTo(next)
-                        return Offset(0f, next - top)
-                    }
-
-                    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                        if (available.y <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
-                        dragTo(currentTop() + available.y)
-                        return Offset(0f, available.y)
-                    }
-
-                    override suspend fun onPreFling(available: Velocity): Velocity {
+                LiquidSheetNestedScrollConnection(
+                    currentTop = { currentTop() },
+                    highestTop = highestTop,
+                    dragTo = { dragTo(it) },
+                    handlePreFling = { available ->
                         if (stops.any { abs(it - currentTop()) < 0.5f }) {
                             dragTop[0] = Float.NaN
-                            return Velocity.Zero
+                            Velocity.Zero
+                        } else {
+                            settle(available.y)
+                            available
                         }
-                        settle(available.y)
-                        return available
-                    }
-                }
+                    },
+                )
             }
 
             val grabberShape = remember { Capsule() }
@@ -364,12 +388,13 @@ fun BoxScope.LiquidSheet(
                         exportedBackdrop = sheetBackdrop,
                         highlightStyle = highlight,
                     )
+                    .clip(sheetShapeState.value)
+                    .drawWithContent {
+                        drawContent()
+                        val dimAlpha = 0.15f * recedeProgress
+                        if (dimAlpha > 0f) drawRect(Color.Black.copy(alpha = dimAlpha))
+                    }
                     .clickable(interactionSource = null, indication = null) {}
-                    .draggable(
-                        draggableState,
-                        Orientation.Vertical,
-                        onDragStopped = { velocity -> settle(velocity) }
-                    )
                     .nestedScroll(nestedScroll)
             ) {
                 // The glass behind is re-filtered every frame while the sheet moves; the content keeps its own offscreen
@@ -389,14 +414,37 @@ fun BoxScope.LiquidSheet(
                             Modifier
                                 .padding(top = 5.dp)
                                 .align(Alignment.CenterHorizontally)
-                                .size(36.dp, 5.dp)
-                                .clip(grabberShape)
-                                .background(if (isLightTheme) Color(0xFF3C3C43).copy(alpha = 0.3f) else Color(0xFFEBEBF5).copy(alpha = 0.36f))
-                        )
+                                .size(width = 64.dp, height = 28.dp)
+                                .draggable(
+                                    draggableState,
+                                    Orientation.Vertical,
+                                    onDragStopped = { velocity -> settle(velocity) },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(36.dp, 5.dp)
+                                    .clip(grabberShape)
+                                    .background(
+                                        if (isLightTheme) Color(0xFF3C3C43).copy(alpha = 0.3f)
+                                        else Color(0xFFEBEBF5).copy(alpha = 0.36f),
+                                    ),
+                            )
+                        }
                     }
-                    val sheetScope = remember(this, sheetBackdrop, formSheet, expansionState) { LiquidSheetScope(this, sheetBackdrop, expansionState, materialState, formSheet) }
-                    CompositionLocalProvider(LocalGlassBackdrop provides sheetBackdrop) {
-                        sheetScope.content()
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        val sheetScope = remember(this, sheetBackdrop, formSheet, expansionState) {
+                            LiquidSheetScope(this, sheetBackdrop, expansionState, materialState, formSheet)
+                        }
+                        CompositionLocalProvider(LocalGlassBackdrop provides sheetBackdrop) {
+                            sheetScope.content()
+                        }
                     }
                 }
             }
@@ -429,27 +477,76 @@ internal fun lerpPremultiplied(a: Color, b: Color, t: Float): Color {
 }
 
 /**
- * iOS 26 sheet navigation header: centered 17 pt semibold title with optional leading/trailing glass buttons; pass neither
- * for a title-only sheet. With a [SheetLargeTitle] in the content, pass [showTitle] = false until it scrolls away.
+ * iOS 26 sheet navigation header: centered title text or [titleView] with optional leading/trailing content.
+ * With a [SheetLargeTitle] in the content, pass [showTitle] = false until it scrolls away.
  */
 @Composable
 fun LiquidSheetScope.LiquidSheetHeader(
-    title: String,
+    title: String = "",
     modifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     showTitle: Boolean = true,
+    titleView: (@Composable () -> Unit)? = null,
 ) {
     val titleAlpha by animateFloatAsState(if (showTitle) 1f else 0f, tween(150))
-    Box(modifier.fillMaxWidth().padding(top = 5.dp, start = 16.dp, end = 16.dp).height(52.dp)) {
-        leading?.let { Box(Modifier.align(Alignment.CenterStart)) { it() } }
-        BasicText(
-            title,
-            Modifier.align(Alignment.Center).padding(horizontal = 56.dp).graphicsLayer { alpha = titleAlpha },
-            style = TextStyle(GlassColors.label(), 17.sp, FontWeight.SemiBold),
-            maxLines = 1
+    SubcomposeLayout(
+        modifier
+            .fillMaxWidth()
+            .padding(top = 5.dp, start = 16.dp, end = 16.dp)
+            .height(52.dp),
+    ) { constraints ->
+        val sideConstraints = constraints.copy(
+            minWidth = 0,
+            maxWidth = constraints.maxWidth / 2,
+            minHeight = 0,
         )
-        trailing?.let { Box(Modifier.align(Alignment.CenterEnd)) { it() } }
+        val leadingPlaceable = leading?.let {
+            subcompose("leading") { Box(contentAlignment = Alignment.CenterStart) { it() } }
+                .first()
+                .measure(sideConstraints)
+        }
+        val trailingPlaceable = trailing?.let {
+            subcompose("trailing") { Box(contentAlignment = Alignment.CenterEnd) { it() } }
+                .first()
+                .measure(sideConstraints)
+        }
+        val sideWidth = maxOf(leadingPlaceable?.width ?: 0, trailingPlaceable?.width ?: 0)
+        val titleConstraints = constraints.copy(
+            minWidth = 0,
+            maxWidth = (constraints.maxWidth - sideWidth * 2).coerceAtLeast(0),
+            minHeight = 0,
+        )
+        val titlePlaceable = subcompose("title") {
+            Box(
+                Modifier.fillMaxWidth().graphicsLayer { alpha = titleAlpha },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (titleView != null) {
+                    titleView()
+                } else {
+                    BasicText(
+                        title,
+                        Modifier.fillMaxWidth(),
+                        style = TextStyle(
+                            GlassColors.label(),
+                            17.sp,
+                            FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }.first().measure(titleConstraints)
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        layout(width, height) {
+            leadingPlaceable?.placeRelative(0, (height - leadingPlaceable.height) / 2)
+            trailingPlaceable?.placeRelative(width - trailingPlaceable.width, (height - trailingPlaceable.height) / 2)
+            titlePlaceable.placeRelative((width - titlePlaceable.width) / 2, (height - titlePlaceable.height) / 2)
+        }
     }
 }
 
