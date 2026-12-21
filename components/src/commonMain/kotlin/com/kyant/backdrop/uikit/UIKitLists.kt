@@ -8,7 +8,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -167,6 +170,9 @@ internal fun sectionIndexHitTest(y: Float, height: Float, titleCount: Int): Int 
     return ((y / height) * titleCount).toInt().coerceIn(0, titleCount - 1)
 }
 
+internal fun shouldConsumeRefreshDrag(dragAmount: Float, pullDistance: Float): Boolean =
+    dragAmount > 0f || pullDistance > 0f
+
 @Composable
 fun UIRefreshControl(
     isRefreshing: Boolean,
@@ -193,25 +199,32 @@ fun UIRefreshControl(
         modifier
             .fillMaxSize()
             .pointerInput(isRefreshing) {
-                detectVerticalDragGestures(
-                    onDragStart = {
-                        if (!isRefreshing) {
-                            isDragging = true
-                            pullDistance = 0f
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    pullDistance = 0f
+                    var initialDragAmount = 0f
+                    val drag = awaitVerticalTouchSlopOrCancellation(down.id) { change, overSlop ->
+                        if (!isRefreshing && shouldConsumeRefreshDrag(overSlop, pullDistance)) {
+                            change.consume()
+                            initialDragAmount = overSlop
                         }
-                    },
-                    onVerticalDrag = { change, dragAmount ->
-                        if (!isRefreshing && isDragging) {
+                    }
+                    if (drag == null || isRefreshing || initialDragAmount <= 0f) {
+                        return@awaitEachGesture
+                    }
+
+                    isDragging = true
+                    pullDistance = initialDragAmount.coerceIn(0f, maximumPullPx)
+                    val dragFinished = verticalDrag(drag.id) { change ->
+                        val dragAmount = change.position.y - change.previousPosition.y
+                        if (shouldConsumeRefreshDrag(dragAmount, pullDistance)) {
                             change.consume()
                             pullDistance = (pullDistance + dragAmount).coerceIn(0f, maximumPullPx)
                         }
-                    },
-                    onDragEnd = {
-                        if (pullDistance >= refreshHoldPx) onRefresh()
-                        isDragging = false
-                    },
-                    onDragCancel = { isDragging = false },
-                )
+                    }
+                    if (dragFinished && pullDistance >= refreshHoldPx) onRefresh()
+                    isDragging = false
+                }
             },
     ) {
         Box(

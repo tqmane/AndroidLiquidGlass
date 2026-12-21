@@ -39,4 +39,11 @@ class UIKitListsTest {
         assertEquals(25, sectionIndexHitTest(y = 300f, height = 260f, titleCount = 26))
         assertEquals(-1, sectionIndexHitTest(y = 20f, height = 100f, titleCount = 0))
     }
+
+    @Test
+    fun refreshControlDoesNotClaimUpwardDragAtZeroPullDistance() {
+        assertEquals(false, shouldConsumeRefreshDrag(dragAmount = -1f, pullDistance = 0f))
+        assertEquals(true, shouldConsumeRefreshDrag(dragAmount = 1f, pullDistance = 0f))
+        assertEquals(true, shouldConsumeRefreshDrag(dragAmount = -1f, pullDistance = 1f))
+    }
 }
