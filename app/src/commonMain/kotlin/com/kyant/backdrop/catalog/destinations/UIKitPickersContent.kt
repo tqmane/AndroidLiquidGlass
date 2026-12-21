@@ -57,7 +57,7 @@ fun UIKitPickersContent(onBack: () -> Unit = {}) {
     var date by remember { mutableStateOf(initialDate) }
     var dateOnly by remember { mutableStateOf(initialDate) }
     var timeOnly by remember { mutableStateOf(initialDate) }
-    var countdown by remember { mutableStateOf(2 * 3600 + 28 * 60) }
+    var countdown by remember { mutableStateOf(9 * 3600) }
     var oneComponentRow by remember { mutableStateOf(1) }
     var twoComponentRows by remember { mutableStateOf(listOf(11, 0)) }
     var threeComponentRows by remember { mutableStateOf(listOf(11, 20, 126)) }
@@ -75,10 +75,10 @@ fun UIKitPickersContent(onBack: () -> Unit = {}) {
     var fieldText by remember { mutableStateOf("Clear while editing") }
     var clearUnless by remember { mutableStateOf("Unless editing") }
     var clearAlways by remember { mutableStateOf("Always visible") }
-    var leftIconText by remember { mutableStateOf("Search") }
+    var leftIconText by remember { mutableStateOf("") }
     var rightIconText by remember { mutableStateOf("") }
     var passwordText by remember { mutableStateOf("Secret text") }
-    var disabledText by remember { mutableStateOf("Disabled field") }
+    var disabledText by remember { mutableStateOf("") }
 
     UINavigationScaffold(
         title = "UIKit Pickers",
@@ -106,7 +106,7 @@ fun UIKitPickersContent(onBack: () -> Unit = {}) {
             UITableView {
                 section(header = "UIDatePicker · .compact · .dateAndTime") {
                     cell(
-                        "Date/time",
+                        "Date & Time",
                         accessoryView = {
                             UIDatePicker(
                                 date = date,
@@ -414,14 +414,14 @@ fun UIKitPickersContent(onBack: () -> Unit = {}) {
                                 "Password",
                                 isSecureTextEntry = true,
                             )
-                            UITextField(leftIconText, { leftIconText = it }, "Search", leftView = GlassIcons.Search)
+                            UITextField(leftIconText, { leftIconText = it }, "Placeholder", leftView = GlassIcons.Search)
                             UITextField(
                                 rightIconText,
                                 { rightIconText = it },
-                                "Right view",
+                                "Placeholder",
                                 rightView = GlassIcons.XmarkCircleFill,
                             )
-                            UITextField(disabledText, { disabledText = it }, "Disabled", enabled = false)
+                            UITextField(disabledText, { disabledText = it }, "Placeholder", enabled = false)
                         }
                     }
                 }

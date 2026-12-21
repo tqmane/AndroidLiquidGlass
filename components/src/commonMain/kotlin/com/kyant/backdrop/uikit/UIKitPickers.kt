@@ -120,6 +120,7 @@ fun UIDatePicker(
     minimumDate: UIDate? = null,
     maximumDate: UIDate? = null,
     enabled: Boolean = true,
+    firstWeekday: Int = 1,
 ) {
     val style = if (preferredDatePickerStyle == UIDatePickerStyle.Automatic) {
         UIDatePickerStyle.Compact
@@ -156,6 +157,7 @@ fun UIDatePicker(
                 minimumDate = minimumDate,
                 maximumDate = maximumDate,
                 enabled = enabled,
+                firstWeekday = firstWeekday,
             )
         }
 
@@ -169,6 +171,7 @@ fun UIDatePicker(
                 minimumDate = minimumDate,
                 maximumDate = maximumDate,
                 enabled = enabled,
+                firstWeekday = firstWeekday,
             )
         }
     }
@@ -217,6 +220,7 @@ fun UICalendarView(
     today: UIDate? = null,
     decorations: (UIDate) -> UICalendarDecoration? = { null },
     tintColor: Color = Color.Unspecified,
+    firstWeekday: Int = 1,
 ) {
     CalendarContent(
         selection = selection,
@@ -230,6 +234,7 @@ fun UICalendarView(
         minimumDate = null,
         maximumDate = null,
         enabled = true,
+        firstWeekday = firstWeekday,
     )
 }
 
@@ -264,6 +269,7 @@ private fun CompactDatePicker(
     minimumDate: UIDate?,
     maximumDate: UIDate?,
     enabled: Boolean,
+    firstWeekday: Int,
 ) {
     val viewController = LocalUIViewController.current
     val density = LocalDensity.current
@@ -313,6 +319,7 @@ private fun CompactDatePicker(
                         minimumDate = minimumDate,
                         maximumDate = maximumDate,
                         enabled = enabled,
+                        firstWeekday = firstWeekday,
                     )
                 }
             }
@@ -394,6 +401,7 @@ private fun InlineDatePicker(
     minimumDate: UIDate?,
     maximumDate: UIDate?,
     enabled: Boolean,
+    firstWeekday: Int,
 ) {
     var visibleMonth by remember { mutableStateOf(date.copy(day = 1)) }
     var showingMonthYearPicker by remember { mutableStateOf(false) }
@@ -419,6 +427,7 @@ private fun InlineDatePicker(
             minimumDate = minimumDate,
             maximumDate = maximumDate,
             enabled = enabled,
+            firstWeekday = firstWeekday,
             inlineSelectionStyle = true,
             headerPickerVisible = showingMonthYearPicker,
             onHeaderPickerVisibleChange = { showingMonthYearPicker = it },
@@ -464,12 +473,15 @@ private fun CalendarContent(
     minimumDate: UIDate?,
     maximumDate: UIDate?,
     enabled: Boolean,
+    firstWeekday: Int = 1,
     inlineSelectionStyle: Boolean = false,
     headerPickerVisible: Boolean = false,
     onHeaderPickerVisibleChange: (Boolean) -> Unit = {},
 ) {
     val accent = if (tintColor.isUnspecified) GlassColors.accent() else tintColor
     val tintedSelection = inlineSelectionStyle || selection is UICalendarSelection.MultiDate
+    val weekStartDay = ((firstWeekday % 7) + 7) % 7
+    val weekdayNames = (0..6).map { calendarWeekdayNames[(weekStartDay + it) % 7] }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().height(38.dp),
@@ -534,7 +546,7 @@ private fun CalendarContent(
         }
 
         Row(Modifier.fillMaxWidth()) {
-            calendarWeekdayNames.forEach { weekday ->
+            weekdayNames.forEach { weekday ->
                 BasicText(
                     weekday,
                     Modifier.weight(1f),
@@ -543,13 +555,13 @@ private fun CalendarContent(
             }
         }
 
-        val firstWeekday = (visibleMonth.copy(day = 1).dayOfWeek + 6) % 7
+        val firstDayOffset = (visibleMonth.copy(day = 1).dayOfWeek - weekStartDay + 7) % 7
         val daysInMonth = UIDate.daysInMonth(visibleMonth.year, visibleMonth.month)
-        val weekCount = (firstWeekday + daysInMonth + 6) / 7
+        val weekCount = (firstDayOffset + daysInMonth + 6) / 7
         repeat(weekCount) { week ->
             Row(Modifier.fillMaxWidth()) {
                 repeat(7) { weekday ->
-                    val day = week * 7 + weekday - firstWeekday + 1
+                    val day = week * 7 + weekday - firstDayOffset + 1
                     if (day in 1..daysInMonth) {
                         val itemDate = visibleMonth.copy(day = day)
                         CalendarDay(
@@ -659,19 +671,41 @@ private fun MultiWheelPicker(
     modifier: Modifier,
     componentWidths: List<Dp>?,
     loopingComponents: Set<Int>,
+    fixedLabels: List<String> = emptyList(),
     enabled: Boolean = true,
 ) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        components.forEachIndexed { componentIndex, rows ->
-            val width = componentWidths?.getOrNull(componentIndex)
-            WheelColumn(
-                rows = rows,
-                selectedRow = selectedRows.getOrElse(componentIndex) { 0 },
-                onSelectRow = { onSelectRow(componentIndex, it) },
-                looping = componentIndex in loopingComponents,
-                enabled = enabled,
-                modifier = if (width != null) Modifier.width(width) else Modifier.weight(1f),
-            )
+    Box(modifier.height(216.dp)) {
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth()
+                .height(32.dp)
+                .clip(RoundedRectangle(14.dp))
+                .background(GlassColors.tertiaryFill()),
+        )
+        Row(
+            modifier = if (componentWidths == null) Modifier.fillMaxWidth() else Modifier.align(Alignment.Center),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            components.forEachIndexed { componentIndex, rows ->
+                val width = componentWidths?.getOrNull(componentIndex)
+                WheelColumn(
+                    rows = rows,
+                    selectedRow = selectedRows.getOrElse(componentIndex) { 0 },
+                    onSelectRow = { onSelectRow(componentIndex, it) },
+                    looping = componentIndex in loopingComponents,
+                    enabled = enabled,
+                    modifier = if (width != null) Modifier.width(width) else Modifier.weight(1f),
+                )
+                fixedLabels.getOrNull(componentIndex)?.let { label ->
+                    BasicText(
+                        label,
+                        style = TextStyle(GlassColors.label(), 17.sp, FontWeight.SemiBold),
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }
@@ -721,14 +755,6 @@ private fun WheelColumn(
     }
 
     Box(modifier.height(216.dp)) {
-        Box(
-            Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth()
-                .height(32.dp)
-                .clip(RoundedRectangle(8.dp))
-                .background(GlassColors.tertiaryFill()),
-        )
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -740,7 +766,7 @@ private fun WheelColumn(
             items(itemCount) { index ->
                 val row = if (looping) index % rows.size else index
                 val distance = selectedItem?.let { abs(it - index) } ?: abs(selectedRow - row)
-                val scale = lerp(1f, 0.72f, (distance / 3f).coerceIn(0f, 1f))
+                val scale = lerp(1f, 0.68f, (distance / 3f).coerceIn(0f, 1f))
                 val alpha = lerp(1f, 0.18f, (distance / 3f).coerceIn(0f, 1f))
                 val rotation = (index - (selectedItem ?: selectedRow)).coerceIn(-3, 3) * 14f
                 Box(
@@ -748,7 +774,6 @@ private fun WheelColumn(
                         .fillMaxWidth()
                         .height(32.dp)
                         .graphicsLayer {
-                            scaleX = scale
                             scaleY = scale
                             this.alpha = alpha
                             rotationX = rotation
@@ -859,7 +884,7 @@ private fun DateAndTimeWheels(
             if (sameCalendarDay(it, today)) {
                 "Today"
             } else {
-                "${weekdayNamesShort[it.dayOfWeek]} ${monthNamesShort[it.month - 1]} ${it.day}"
+                "${weekdayNamesShort[it.dayOfWeek]} ${it.day} ${monthNamesShort[it.month - 1]}"
             }
         }
     }
@@ -900,23 +925,18 @@ private fun CountdownWheels(
     val safeDuration = durationSeconds.coerceIn(0, 23 * 3600 + 59 * 60)
     val hoursValue = safeDuration / 3600
     val minuteValue = safeDuration % 3600 / 60
-    val columns = listOf(
-        (0..23).map(Int::toString),
-        listOf("hours"),
-        minutes.map(Int::toString),
-        listOf("min"),
-    )
     UIPickerViewInternal(
-        components = columns,
-        selectedRows = listOf(hoursValue, 0, nearestMinuteIndex(minutes, minuteValue), 0),
+        components = listOf((0..23).map(Int::toString), minutes.map(Int::toString)),
+        selectedRows = listOf(hoursValue, nearestMinuteIndex(minutes, minuteValue)),
         onSelectRow = { component, row ->
             val hours = if (component == 0) row else hoursValue
-            val minute = if (component == 2) minutes[row] else minuteValue
+            val minute = if (component == 1) minutes[row] else minuteValue
             onDurationChange(hours * 3600 + minute * 60)
         },
         modifier = modifier.fillMaxWidth().height(216.dp),
-        componentWidths = listOf(68.dp, 58.dp, 68.dp, 44.dp),
-        loopingComponents = setOf(0, 2),
+        componentWidths = listOf(44.dp, 44.dp),
+        loopingComponents = setOf(0, 1),
+        fixedLabels = listOf("hours", "min"),
         enabled = enabled,
     )
 }
@@ -929,6 +949,7 @@ private fun UIPickerViewInternal(
     modifier: Modifier,
     componentWidths: List<Dp>,
     loopingComponents: Set<Int>,
+    fixedLabels: List<String> = emptyList(),
     enabled: Boolean = true,
 ) {
     MultiWheelPicker(
@@ -938,6 +959,7 @@ private fun UIPickerViewInternal(
         modifier = modifier,
         componentWidths = componentWidths,
         loopingComponents = loopingComponents,
+        fixedLabels = fixedLabels,
         enabled = enabled,
     )
 }
@@ -951,7 +973,7 @@ private val monthNamesShort = listOf(
     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 )
 private val weekdayNamesShort = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
-private val calendarWeekdayNames = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
+private val calendarWeekdayNames = listOf("SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT")
 
 private fun formatCompactDate(date: UIDate): String = "${monthNamesShort[date.month - 1]} ${date.day}, ${date.year}"
 

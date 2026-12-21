@@ -258,38 +258,36 @@ private fun LiquidSheetScope.ColorPickerSheetContent(
     }
 }
 
+private val colorGridPalette = listOf(
+    listOf(Color(0xFFFFFFFF), Color(0xFFEBEBEB), Color(0xFFD6D6D6), Color(0xFFC2C2C2), Color(0xFFADADAD), Color(0xFF999999), Color(0xFF858585), Color(0xFF707070), Color(0xFF5C5C5C), Color(0xFF474747), Color(0xFF333333), Color(0xFF000000)),
+    listOf(Color(0xFF00374A), Color(0xFF011D57), Color(0xFF11053B), Color(0xFF2E063D), Color(0xFF3C071B), Color(0xFF5C0701), Color(0xFF5A1C00), Color(0xFF583300), Color(0xFF563D00), Color(0xFF666100), Color(0xFF4F5504), Color(0xFF263E0F)),
+    listOf(Color(0xFF004D65), Color(0xFF012F7B), Color(0xFF1A0A52), Color(0xFF450D59), Color(0xFF551029), Color(0xFF831100), Color(0xFF7B2900), Color(0xFF7A4A00), Color(0xFF785800), Color(0xFF8D8602), Color(0xFF6F760A), Color(0xFF38571A)),
+    listOf(Color(0xFF016E8F), Color(0xFF0042A9), Color(0xFF2C0977), Color(0xFF61187C), Color(0xFF791A3D), Color(0xFFB51A00), Color(0xFFAD3E00), Color(0xFFA96800), Color(0xFFA67B01), Color(0xFFC4BC00), Color(0xFF9BA50E), Color(0xFF4E7A27)),
+    listOf(Color(0xFF008CB4), Color(0xFF0056D6), Color(0xFF371A94), Color(0xFF7A219E), Color(0xFF99244F), Color(0xFFE22400), Color(0xFFDA5100), Color(0xFFD38301), Color(0xFFD19D01), Color(0xFFF5EC00), Color(0xFFC3D117), Color(0xFF669D34)),
+    listOf(Color(0xFF00A1D8), Color(0xFF0061FE), Color(0xFF4D22B2), Color(0xFF982ABC), Color(0xFFB92D5D), Color(0xFFFF4015), Color(0xFFFF6A00), Color(0xFFFFAB01), Color(0xFFFDC700), Color(0xFFFEFB41), Color(0xFFD9EC37), Color(0xFF76BB40)),
+    listOf(Color(0xFF01C7FC), Color(0xFF3A87FE), Color(0xFF5E30EB), Color(0xFFBE38F3), Color(0xFFE63B7A), Color(0xFFFF6250), Color(0xFFFF8648), Color(0xFFFEB43F), Color(0xFFFECB3E), Color(0xFFFFF76B), Color(0xFFE4EF65), Color(0xFF96D35F)),
+    listOf(Color(0xFF52D6FC), Color(0xFF74A7FF), Color(0xFF864FFE), Color(0xFFD357FE), Color(0xFFEE719E), Color(0xFFFF8C82), Color(0xFFFFA57D), Color(0xFFFFC777), Color(0xFFFFD977), Color(0xFFFFF994), Color(0xFFEAF28F), Color(0xFFB1DD8B)),
+    listOf(Color(0xFF93E3FD), Color(0xFFA7C6FF), Color(0xFFB18CFE), Color(0xFFE292FE), Color(0xFFF4A4C0), Color(0xFFFFB5AF), Color(0xFFFFC5AB), Color(0xFFFFD9A8), Color(0xFFFEE4A8), Color(0xFFFFFBB9), Color(0xFFF2F7B7), Color(0xFFCDE8B5)),
+    listOf(Color(0xFFCBF0FF), Color(0xFFD3E2FF), Color(0xFFD9C9FE), Color(0xFFEFCAFF), Color(0xFFF9D3E0), Color(0xFFFFDBD8), Color(0xFFFFE2D6), Color(0xFFFFECD4), Color(0xFFFFF2D5), Color(0xFFFEFCDD), Color(0xFFF7FADB), Color(0xFFDFEED4)),
+)
+
 @Composable
 private fun ColorGrid(color: Color, onColorChange: (Color) -> Unit) {
-    val hsv = color.toHsvComponents()
-    val gridHues = remember { listOf(190f, 215f, 245f, 270f, 300f, 330f, 0f, 18f, 35f, 55f, 75f, 145f) }
-    val grayscale = hsv[1] < 0.08f
-    val selectedColorRow = (1..9).minByOrNull { row ->
-        kotlin.math.abs(hsv[2] - (0.22f + (row - 1) / 8f * 0.78f))
-    } ?: 1
-    val selectedColorColumn = gridHues.indices.minByOrNull { column ->
-        absHueDifference(hsv[0], gridHues[column])
-    } ?: 0
-    val selectedGrayscaleColumn = gridHues.indices.minByOrNull { column ->
-        kotlin.math.abs(hsv[2] - (1f - column / 11f))
+    val selectedIndex = colorGridPalette.flatten().indices.minByOrNull { index ->
+        val candidate = colorGridPalette[index / 12][index % 12]
+        val red = color.red - candidate.red
+        val green = color.green - candidate.green
+        val blue = color.blue - candidate.blue
+        red * red + green * green + blue * blue
     } ?: 0
     Column(
-        Modifier.fillMaxWidth().height(238.dp).clip(RoundedRectangle(12.dp)),
-        verticalArrangement = Arrangement.spacedBy(1.dp),
+        Modifier.fillMaxWidth().height(238.dp).clip(RoundedRectangle(10.dp)),
     ) {
         repeat(10) { row ->
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+            Row(Modifier.weight(1f)) {
                 repeat(12) { column ->
-                    val gray = 1f - column / 11f
-                    val hue = gridHues[column]
-                    val brightness = if (row == 0) gray else 0.22f + (row - 1) / 8f * 0.78f
-                    val saturation = if (row == 0) 0f else 0.92f - (row - 1) / 8f * 0.27f
-                    val cellColor = if (row == 0) Color(gray, gray, gray, color.alpha)
-                    else hsvToColor(hue, saturation, brightness, color.alpha)
-                    val selected = if (row == 0) {
-                        grayscale && column == selectedGrayscaleColumn
-                    } else {
-                        !grayscale && row == selectedColorRow && column == selectedColorColumn
-                    }
+                    val cellColor = colorGridPalette[row][column].copy(alpha = color.alpha)
+                    val selected = selectedIndex == row * 12 + column
                     Box(
                         Modifier
                             .weight(1f)
@@ -298,7 +296,7 @@ private fun ColorGrid(color: Color, onColorChange: (Color) -> Unit) {
                             .then(
                                 if (selected) Modifier
                                     .padding(2.dp)
-                                    .clip(RoundedRectangle(4.dp))
+                                    .clip(RoundedRectangle(5.dp))
                                     .background(Color.Transparent)
                                     .borderStroke(Color.White)
                                 else Modifier
@@ -475,76 +473,95 @@ private fun ColorChannelSlider(
 private fun OpacitySlider(color: Color, onColorChange: (Color) -> Unit) {
     val alpha = color.alpha
     var percentText by remember(alpha) { mutableStateOf((alpha * 100f).roundToInt().toString()) }
-    Row(
+    val darkAppearance = isGlassDark()
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        BasicText("OPACITY", style = TextStyle(GlassColors.secondaryLabel(), 11.sp, FontWeight.SemiBold))
-        Canvas(
-            Modifier
-                .weight(1f)
-                .height(32.dp)
-                .pointerInput(color) {
-                    detectTapGestures { onColorChange(color.copy(alpha = (it.x / size.width).coerceIn(0f, 1f))) }
-                }
-                .pointerInput(color) {
-                    detectDragGestures(
-                        onDragStart = { onColorChange(color.copy(alpha = (it.x / size.width).coerceIn(0f, 1f))) },
-                    ) { change, _ ->
-                        change.consume()
-                        onColorChange(color.copy(alpha = (change.position.x / size.width).coerceIn(0f, 1f)))
-                    }
-                },
-        ) {
-            val checker = 7.dp.toPx()
-            var x = 0f
-            var column = 0
-            while (x < size.width) {
-                var y = 0f
-                var row = 0
-                while (y < size.height) {
-                    val light = (column + row) % 2 == 0
-                    drawRect(
-                        if (light) Color.White else Color(0xFFBBBBBB),
-                        topLeft = Offset(x, y),
-                        size = Size(min(checker, size.width - x), min(checker, size.height - y)),
-                    )
-                    y += checker
-                    row++
-                }
-                x += checker
-                column++
-            }
-            drawRoundRect(
-                Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color)),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()),
-            )
-            val thumbX = alpha * size.width
-            drawCircle(color, 8.dp.toPx(), Offset(thumbX, size.height / 2f))
-            drawCircle(Color.White, 8.dp.toPx(), Offset(thumbX, size.height / 2f), style = Stroke(2.dp.toPx()))
-        }
+        BasicText("OPACITY", style = TextStyle(GlassColors.secondaryLabel(), 12.sp, FontWeight.SemiBold))
         Row(
-            modifier = Modifier
-                .clip(RoundedRectangle(6.dp))
-                .background(if (isGlassDark()) Color(0xFF1C1C1E) else Color.White)
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-                .width(56.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End,
         ) {
-            BasicTextField(
-                value = percentText,
-                onValueChange = { value ->
-                    percentText = value.filter(Char::isDigit).take(3)
-                    percentText.toIntOrNull()?.let { onColorChange(color.copy(alpha = it.coerceIn(0, 100) / 100f)) }
-                },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                textStyle = TextStyle(GlassColors.label(), 14.sp, textAlign = TextAlign.End),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-            BasicText("%", style = TextStyle(GlassColors.label(), 14.sp))
+            Canvas(
+                Modifier
+                    .weight(1f)
+                    .height(32.dp)
+                    .clip(CircleShape)
+                    .pointerInput(color) {
+                        detectTapGestures {
+                            val radius = 9.dp.toPx()
+                            onColorChange(color.copy(alpha = ((it.x - radius) / (size.width - radius * 2)).coerceIn(0f, 1f)))
+                        }
+                    }
+                    .pointerInput(color) {
+                        detectDragGestures(
+                            onDragStart = {
+                                val radius = 9.dp.toPx()
+                                onColorChange(color.copy(alpha = ((it.x - radius) / (size.width - radius * 2)).coerceIn(0f, 1f)))
+                            },
+                        ) { change, _ ->
+                            change.consume()
+                            val radius = 9.dp.toPx()
+                            onColorChange(
+                                color.copy(alpha = ((change.position.x - radius) / (size.width - radius * 2)).coerceIn(0f, 1f)),
+                            )
+                        }
+                    },
+            ) {
+                val checker = 7.dp.toPx()
+                val checkerLight = if (darkAppearance) Color(0xFF555557) else Color.White
+                val checkerDark = if (darkAppearance) Color(0xFF2C2C2E) else Color(0xFFBBBBBB)
+                var x = 0f
+                var column = 0
+                while (x < size.width) {
+                    var y = 0f
+                    var row = 0
+                    while (y < size.height) {
+                        drawRect(
+                            if ((column + row) % 2 == 0) checkerLight else checkerDark,
+                            topLeft = Offset(x, y),
+                            size = Size(min(checker, size.width - x), min(checker, size.height - y)),
+                        )
+                        y += checker
+                        row++
+                    }
+                    x += checker
+                    column++
+                }
+                drawRoundRect(
+                    Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color)),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2),
+                )
+                val thumbRadius = 8.dp.toPx()
+                val thumbX = thumbRadius + alpha * (size.width - thumbRadius * 2)
+                drawCircle(color, thumbRadius, Offset(thumbX, size.height / 2f))
+                drawCircle(Color.White, thumbRadius, Offset(thumbX, size.height / 2f), style = Stroke(2.dp.toPx()))
+            }
+            Row(
+                modifier = Modifier
+                    .width(64.dp)
+                    .height(36.dp)
+                    .clip(RoundedRectangle(6.dp))
+                    .background(if (darkAppearance) Color(0xFF2C2C2E) else Color.White)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                BasicTextField(
+                    value = percentText,
+                    onValueChange = { value ->
+                        percentText = value.filter(Char::isDigit).take(3)
+                        percentText.toIntOrNull()?.let { onColorChange(color.copy(alpha = it.coerceIn(0, 100) / 100f)) }
+                    },
+                    modifier = Modifier.width(30.dp),
+                    singleLine = true,
+                    textStyle = TextStyle(GlassColors.label(), 14.sp, textAlign = TextAlign.End),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                BasicText("%", style = TextStyle(GlassColors.label(), 14.sp))
+            }
         }
     }
 }
@@ -553,8 +570,8 @@ private fun Modifier.borderStroke(color: Color): Modifier = this.then(
     Modifier.drawBehind {
         drawRoundRect(
             color,
-            cornerRadius = CornerRadius(4.dp.toPx()),
-            style = Stroke(width = 2.dp.toPx()),
+            cornerRadius = CornerRadius(5.dp.toPx()),
+            style = Stroke(width = 3.dp.toPx()),
         )
     },
 )
@@ -587,11 +604,6 @@ private fun hsvToColor(hue: Float, saturation: Float, value: Float, alpha: Float
         else -> Triple(chroma, 0f, x)
     }
     return Color((r + m).coerceIn(0f, 1f), (g + m).coerceIn(0f, 1f), (b + m).coerceIn(0f, 1f), alpha.coerceIn(0f, 1f))
-}
-
-private fun absHueDifference(first: Float, second: Float): Float {
-    val difference = kotlin.math.abs(first - second) % 360f
-    return min(difference, 360f - difference)
 }
 
 private fun Color.toHexString(): String {

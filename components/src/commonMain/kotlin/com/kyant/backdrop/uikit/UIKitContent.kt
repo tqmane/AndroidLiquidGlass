@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -240,7 +241,7 @@ private fun UITableViewCellRow(
             text,
             Modifier.weight(1f),
             style = TextStyle(if (textColor.isSpecified) textColor else GlassColors.label(), 17.sp),
-            maxLines = 1,
+            maxLines = if (accessoryView != null) 2 else 1,
         )
         secondaryText?.let { BasicText(it, style = TextStyle(GlassColors.secondaryLabel(), 17.sp), maxLines = 1) }
         when {
@@ -280,26 +281,26 @@ fun UITextField(
     var isFocused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val darkAppearance = isGlassDark()
-    val shape = if (borderStyle == UITextFieldBorderStyle.RoundedRect) RoundedRectangle(12.dp) else RectangleShape
+    val shape = if (borderStyle == UITextFieldBorderStyle.RoundedRect) RoundedRectangle(6.dp) else RectangleShape
     val background = when (borderStyle) {
         UITextFieldBorderStyle.None, UITextFieldBorderStyle.Line -> Color.Transparent
-        UITextFieldBorderStyle.Bezel -> if (darkAppearance) Color(0xFF222226) else Color(0xFFE8E8ED)
-        UITextFieldBorderStyle.RoundedRect -> UITableViewDefaults.cellBackgroundColor()
+        UITextFieldBorderStyle.Bezel, UITextFieldBorderStyle.RoundedRect ->
+            if (darkAppearance) Color(0xFF1C1C1E) else Color.White
     }
     val border = when (borderStyle) {
         UITextFieldBorderStyle.None -> Modifier
-        UITextFieldBorderStyle.Line -> Modifier.border(1.dp, GlassColors.separator(), shape)
+        UITextFieldBorderStyle.Line -> Modifier.border(1.dp, GlassColors.label(), shape)
         UITextFieldBorderStyle.Bezel -> Modifier.drawWithContent {
             drawContent()
-            val width = 1.dp.toPx()
-            val darkEdge = if (darkAppearance) Color.Black.copy(alpha = 0.6f) else Color.Black.copy(alpha = 0.18f)
-            val lightEdge = if (darkAppearance) Color.White.copy(alpha = 0.1f) else Color.White.copy(alpha = 0.8f)
-            drawLine(darkEdge, Offset(0f, 0f), Offset(size.width, 0f), width)
-            drawLine(darkEdge, Offset(0f, 0f), Offset(0f, size.height), width)
-            drawLine(lightEdge, Offset(0f, size.height), Offset(size.width, size.height), width)
-            drawLine(lightEdge, Offset(size.width, 0f), Offset(size.width, size.height), width)
+            val insetEdge = if (darkAppearance) Color(0xFF6E6E73) else Color(0xFF8E8E93)
+            val outerEdge = if (darkAppearance) Color(0xFF3A3A3C) else Color(0xFFE5E5EA)
+            drawLine(insetEdge, Offset(0f, 0f), Offset(size.width, 0f), 1.5.dp.toPx())
+            drawLine(insetEdge, Offset(0f, 0f), Offset(0f, size.height), 1.5.dp.toPx())
+            drawLine(outerEdge, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+            drawLine(outerEdge, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
         }
-        UITextFieldBorderStyle.RoundedRect -> Modifier.border(0.5.dp, GlassColors.separator(), shape)
+        UITextFieldBorderStyle.RoundedRect ->
+            Modifier.border(0.5.dp, if (darkAppearance) Color(0xFF48484A) else Color(0xFFD1D1D6), shape)
     }
     val showsClearButton = enabled && text.isNotEmpty() && when (clearButtonMode) {
         UITextFieldViewMode.Never -> false
@@ -342,7 +343,7 @@ fun UITextField(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (leftView != null) {
-                        GlassIcon(leftView, GlassColors.secondaryLabel(), Modifier.size(18.dp))
+                        GlassIcon(leftView, GlassColors.accent(), Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                     }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -357,19 +358,38 @@ fun UITextField(
                     }
                     if (rightView != null) {
                         Spacer(Modifier.width(8.dp))
-                        GlassIcon(rightView, GlassColors.accent(), Modifier.size(20.dp))
+                        if (rightView == GlassIcons.XmarkCircleFill) {
+                            UITextFieldXmarkCircle(GlassColors.accent())
+                        } else {
+                            GlassIcon(rightView, GlassColors.accent(), Modifier.size(20.dp))
+                        }
                     }
                     if (showsClearButton) {
                         Spacer(Modifier.width(8.dp))
-                        GlassIcon(
-                            GlassIcons.XmarkCircleFill,
-                            GlassColors.secondaryLabel(),
-                            Modifier.size(20.dp).clickable { onTextChange("") },
+                        UITextFieldXmarkCircle(
+                            color = Color(0xFF8E8E93),
+                            modifier = Modifier.clickable { onTextChange("") },
                         )
                     }
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun UITextFieldXmarkCircle(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(color),
+        contentAlignment = Alignment.Center,
+    ) {
+        GlassIcon(GlassIcons.Close, Color.White, Modifier.size(10.dp))
     }
 }
 
