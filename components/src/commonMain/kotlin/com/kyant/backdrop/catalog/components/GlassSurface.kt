@@ -150,6 +150,12 @@ object GlassColors {
     fun fill(): Color =
         if (isGlassDark()) Color(0xFF787880).copy(alpha = 0.36f)
         else Color(0xFF787880).copy(alpha = 0.2f)
+
+    @Composable
+    @ReadOnlyComposable
+    fun tertiaryFill(): Color =
+        if (isGlassDark()) Color(0xFF787880).copy(alpha = 0.24f)
+        else Color(0xFF787880).copy(alpha = 0.12f)
 }
 
 /**

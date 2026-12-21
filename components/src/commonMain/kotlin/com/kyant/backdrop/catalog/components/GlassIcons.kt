@@ -52,6 +52,13 @@ object GlassIcons {
     val Plus = stroke("plus") { moveTo(12f, 5f); lineTo(12f, 19f); moveTo(5f, 12f); lineTo(19f, 12f) }
     val Minus = stroke("minus") { moveTo(5f, 12f); lineTo(19f, 12f) }
     val Close = stroke("xmark") { moveTo(6.5f, 6.5f); lineTo(17.5f, 17.5f); moveTo(17.5f, 6.5f); lineTo(6.5f, 17.5f) }
+    val XmarkCircleFill = stroke("xmark.circle.fill") {
+        circle(12f, 12f, 9f); moveTo(9f, 9f); lineTo(15f, 15f); moveTo(15f, 9f); lineTo(9f, 15f)
+    }
+    val Eyedropper = stroke("eyedropper") {
+        moveTo(14f, 5f); lineTo(19f, 10f); lineTo(15.5f, 13.5f); lineTo(10.5f, 8.5f); close()
+        moveTo(12f, 10f); lineTo(6f, 16f); lineTo(5f, 20f); lineTo(9f, 19f); lineTo(15f, 13f)
+    }
     val Check = stroke("checkmark", 2.4f) { moveTo(5f, 12.5f); lineTo(10f, 17.5f); lineTo(19f, 6.5f) }
     val ChevronLeft = stroke("chevron.left", 2.4f) { moveTo(15f, 4.5f); lineTo(7.5f, 12f); lineTo(15f, 19.5f) }
     val ChevronRight = stroke("chevron.right", 2f) { moveTo(9f, 4.5f); lineTo(16.5f, 12f); lineTo(9f, 19.5f) }

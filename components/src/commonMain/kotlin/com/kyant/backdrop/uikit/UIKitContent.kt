@@ -17,20 +17,36 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -64,6 +80,10 @@ enum class UITableViewCellAccessoryType { None, DisclosureIndicator, Checkmark }
 
 /** `UITextField.returnKeyType`: [Next] moves focus to the next field, [Done] dismisses the keyboard. */
 enum class UIReturnKeyType(internal val imeAction: ImeAction) { Next(ImeAction.Next), Done(ImeAction.Done) }
+
+enum class UITextFieldBorderStyle { None, Line, Bezel, RoundedRect }
+
+enum class UITextFieldViewMode { Never, WhileEditing, UnlessEditing, Always }
 
 /** Rows of a [UITableView] section, added in order like `UITableViewDataSource` cells. Separators go between rows automatically. */
 class UITableViewSectionScope internal constructor() {
@@ -241,7 +261,7 @@ private fun UITableViewCellRow(
     }
 }
 
-/** A standalone `UITextField` with the `.roundedRect` border style. Inside a [UITableView], use its `textField` row instead. */
+/** A standalone `UITextField`. Inside a [UITableView], use its `textField` row instead. */
 @Composable
 fun UITextField(
     text: String,
@@ -251,20 +271,104 @@ fun UITextField(
     isSecureTextEntry: Boolean = false,
     keyboardType: KeyboardType = if (isSecureTextEntry) KeyboardType.Password else KeyboardType.Text,
     returnKeyType: UIReturnKeyType = UIReturnKeyType.Done,
+    borderStyle: UITextFieldBorderStyle = UITextFieldBorderStyle.RoundedRect,
+    clearButtonMode: UITextFieldViewMode = UITextFieldViewMode.Never,
+    leftView: ImageVector? = null,
+    enabled: Boolean = true,
+    rightView: ImageVector? = null,
 ) {
-    val shape = RoundedRectangle(12.dp)
+    var isFocused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val darkAppearance = isGlassDark()
+    val shape = if (borderStyle == UITextFieldBorderStyle.RoundedRect) RoundedRectangle(12.dp) else RectangleShape
+    val background = when (borderStyle) {
+        UITextFieldBorderStyle.None, UITextFieldBorderStyle.Line -> Color.Transparent
+        UITextFieldBorderStyle.Bezel -> if (darkAppearance) Color(0xFF222226) else Color(0xFFE8E8ED)
+        UITextFieldBorderStyle.RoundedRect -> UITableViewDefaults.cellBackgroundColor()
+    }
+    val border = when (borderStyle) {
+        UITextFieldBorderStyle.None -> Modifier
+        UITextFieldBorderStyle.Line -> Modifier.border(1.dp, GlassColors.separator(), shape)
+        UITextFieldBorderStyle.Bezel -> Modifier.drawWithContent {
+            drawContent()
+            val width = 1.dp.toPx()
+            val darkEdge = if (darkAppearance) Color.Black.copy(alpha = 0.6f) else Color.Black.copy(alpha = 0.18f)
+            val lightEdge = if (darkAppearance) Color.White.copy(alpha = 0.1f) else Color.White.copy(alpha = 0.8f)
+            drawLine(darkEdge, Offset(0f, 0f), Offset(size.width, 0f), width)
+            drawLine(darkEdge, Offset(0f, 0f), Offset(0f, size.height), width)
+            drawLine(lightEdge, Offset(0f, size.height), Offset(size.width, size.height), width)
+            drawLine(lightEdge, Offset(size.width, 0f), Offset(size.width, size.height), width)
+        }
+        UITextFieldBorderStyle.RoundedRect -> Modifier.border(0.5.dp, GlassColors.separator(), shape)
+    }
+    val showsClearButton = enabled && text.isNotEmpty() && when (clearButtonMode) {
+        UITextFieldViewMode.Never -> false
+        UITextFieldViewMode.WhileEditing -> isFocused
+        UITextFieldViewMode.UnlessEditing -> !isFocused
+        UITextFieldViewMode.Always -> true
+    }
     Box(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(UITableViewDefaults.cellBackgroundColor())
-            .border(0.5.dp, GlassColors.separator(), shape)
+            .background(background)
+            .then(border)
     ) {
-        GroupedTextField(
-            text, onTextChange, placeholder,
-            secure = isSecureTextEntry,
-            keyboardType = keyboardType,
-            imeAction = returnKeyType.imeAction,
+        BasicTextField(
+            value = text,
+            onValueChange = onTextChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { isFocused = it.isFocused },
+            enabled = enabled,
+            singleLine = true,
+            textStyle = TextStyle(
+                if (enabled) GlassColors.label() else GlassColors.secondaryLabel(),
+                17.sp,
+            ),
+            cursorBrush = SolidColor(GlassColors.accent()),
+            visualTransformation = if (isSecureTextEntry) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = returnKeyType.imeAction),
+            keyboardActions = KeyboardActions(
+                onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                onDone = { focusManager.clearFocus() },
+            ),
+            decorationBox = { innerTextField ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .padding(horizontal = if (borderStyle == UITextFieldBorderStyle.RoundedRect) 16.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (leftView != null) {
+                        GlassIcon(leftView, GlassColors.secondaryLabel(), Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (text.isEmpty()) {
+                            BasicText(
+                                placeholder,
+                                style = TextStyle(GlassColors.secondaryLabel().copy(alpha = 0.5f), 17.sp),
+                                maxLines = 1,
+                            )
+                        }
+                        innerTextField()
+                    }
+                    if (rightView != null) {
+                        Spacer(Modifier.width(8.dp))
+                        GlassIcon(rightView, GlassColors.accent(), Modifier.size(20.dp))
+                    }
+                    if (showsClearButton) {
+                        Spacer(Modifier.width(8.dp))
+                        GlassIcon(
+                            GlassIcons.XmarkCircleFill,
+                            GlassColors.secondaryLabel(),
+                            Modifier.size(20.dp).clickable { onTextChange("") },
+                        )
+                    }
+                }
+            },
         )
     }
 }
