@@ -748,6 +748,7 @@ private fun WheelColumn(
     }
 
     val currentOnSelectRow by rememberUpdatedState(onSelectRow)
+    val currentSelectedRow by rememberUpdatedState(selectedRow)
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = if (looping) rows.size * 50 + selectedRow.coerceIn(rows.indices) else selectedRow.coerceIn(rows.indices),
     )
@@ -766,7 +767,7 @@ private fun WheelColumn(
             .collectLatest { (scrolling, index) ->
                 if (enabled && !scrolling && index != null) {
                     val row = if (looping) index % rows.size else index.coerceIn(rows.indices)
-                    currentOnSelectRow(row)
+                    if (row != currentSelectedRow.coerceIn(rows.indices)) currentOnSelectRow(row)
                 }
             }
     }
