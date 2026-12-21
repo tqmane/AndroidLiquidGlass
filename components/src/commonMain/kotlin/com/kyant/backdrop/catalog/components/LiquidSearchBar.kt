@@ -104,12 +104,16 @@ fun LiquidSearchBar(
     placeholder: String = "Search",
     icons: LiquidSearchBarIcons,
     onSearch: (String) -> Unit = {},
+    textColor: Color = GlassColors.label(),
+    placeholderColor: Color = GlassColors.secondaryLabel(),
+    tintColor: Color = GlassColors.accent(),
+    backgroundColor: Color = Color.Unspecified,
 ) {
     var focused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     // The whole capsule is the hit target, as on iOS, not just the text field inside it.
     val focusRequester = remember { FocusRequester() }
-    val secondary = GlassColors.secondaryLabel()
+    val secondary = placeholderColor
     // Interactive glass: the capsule swells and follows the finger while held, like the iOS 26 search field.
     val animationScope = rememberCoroutineScope()
     val highlight = remember(animationScope) { InteractiveHighlight(animationScope) }
@@ -124,6 +128,13 @@ fun LiquidSearchBar(
             Modifier
                 .weight(1f)
                 .zIndex(if (lifted) 1f else 0f)
+                .then(
+                    if (backgroundColor != Color.Unspecified) {
+                        Modifier.background(backgroundColor, Capsule())
+                    } else {
+                        Modifier
+                    },
+                )
                 .liquidGlassEffectMember({ highlight.pressProgress }) { rect ->
                     val (scale, translation) = pressTransform(highlight, rect.size, density)
                     Rect(
@@ -145,7 +156,7 @@ fun LiquidSearchBar(
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            GlassIcon(icons.search, if (focused) GlassColors.label() else secondary, Modifier.size(19.dp))
+            GlassIcon(icons.search, if (focused) textColor else secondary, Modifier.size(19.dp))
             Spacer(Modifier.width(8.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) {
@@ -161,8 +172,8 @@ fun LiquidSearchBar(
                         .onFocusChanged { focused = it.isFocused }
                         .semantics { if (query.isEmpty()) contentDescription = placeholder },
                     singleLine = true,
-                    textStyle = TextStyle(GlassColors.label(), 17.sp),
-                    cursorBrush = SolidColor(GlassColors.accent()),
+                    textStyle = TextStyle(textColor, 17.sp),
+                    cursorBrush = SolidColor(tintColor),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSearch(query) })
                 )
@@ -208,14 +219,18 @@ fun SearchFieldInline(
     modifier: Modifier = Modifier,
     placeholder: String = "Search",
     searchIcon: ImageVector = GlassIcons.Search,
+    textColor: Color = GlassColors.label(),
+    placeholderColor: Color = GlassColors.secondaryLabel(),
+    tintColor: Color = GlassColors.accent(),
+    backgroundColor: Color = Color.Unspecified,
 ) {
-    val secondary = GlassColors.secondaryLabel()
+    val secondary = placeholderColor
     val focusRequester = remember { FocusRequester() }
     Row(
         modifier
             .height(40.dp)
             .clip(Capsule())
-            .background(GlassColors.fill())
+            .background(backgroundColor.takeIf { it != Color.Unspecified } ?: GlassColors.fill())
             .focusOnTap(focusRequester)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -230,7 +245,7 @@ fun SearchFieldInline(
                     .fillMaxWidth()
                     .focusRequester(focusRequester)
                     .semantics { if (query.isEmpty()) contentDescription = placeholder },
-                singleLine = true, textStyle = TextStyle(GlassColors.label(), 17.sp), cursorBrush = SolidColor(GlassColors.accent()))
+                singleLine = true, textStyle = TextStyle(textColor, 17.sp), cursorBrush = SolidColor(tintColor))
         }
     }
 }

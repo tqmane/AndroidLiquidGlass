@@ -45,6 +45,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -148,6 +149,7 @@ fun LiquidTopTabBar(
     sidebarIcon: ImageVector = GlassIcons.SidebarLeft,
     tabWidth: Dp = LiquidTopTabBarDefaults.TextTabWidth,
     iconTabWidth: Dp = LiquidTopTabBarDefaults.IconTabWidth,
+    unselectedColor: Color = Color.Unspecified,
 ) {
     val widths = tabs.map { if (it.width.isSpecified) it.width else if (it.search) iconTabWidth else tabWidth }
     // LiquidBottomTabs keys its state on the lambda's identity, so the lambda must be stable and read a State.
@@ -181,6 +183,11 @@ fun LiquidTopTabBar(
         }
     ) {
         tabs.forEachIndexed { i, tab ->
+            val itemColor = if (tab.key == selectedKey) {
+                selectedColor
+            } else {
+                unselectedColor.takeIf { it != Color.Unspecified } ?: GlassColors.label()
+            }
             LiquidBottomTab(
                 { onSelect(tab.key) },
                 width = widths[i],
@@ -189,8 +196,8 @@ fun LiquidTopTabBar(
                     contentDescription = tab.title
                 }
             ) {
-                if (tab.search) GlassIcon(tab.icon, GlassColors.label(), Modifier.size(20.dp))
-                else BasicText(tab.title, style = TextStyle(GlassColors.label(), 15.sp, FontWeight.Medium))
+                if (tab.search) GlassIcon(tab.icon, itemColor, Modifier.size(20.dp))
+                else BasicText(tab.title, style = TextStyle(itemColor, 15.sp, FontWeight.Medium))
             }
         }
     }
@@ -369,6 +376,9 @@ fun LiquidAdaptiveTabScaffold(
     modifier: Modifier = Modifier,
     sidebarSections: List<LiquidSidebarSection> = listOf(LiquidSidebarSection(null, tabs)),
     selectedColor: Color = GlassColors.accent(),
+    unselectedColor: Color = Color.Unspecified,
+    tabBarBackgroundColor: Color = Color.Unspecified,
+    tabBarShadowColor: Color = Color.Unspecified,
     sidebarIcon: ImageVector = GlassIcons.SidebarLeft,
     expandedSectionIcon: ImageVector = GlassIcons.ChevronDown,
     collapsedSectionIcon: ImageVector = GlassIcons.ChevronRight,
@@ -382,6 +392,21 @@ fun LiquidAdaptiveTabScaffold(
     val query = searchQuery ?: ownQuery
     val setQuery: (String) -> Unit = { if (searchQuery == null) ownQuery = it; onSearchQueryChange(it) }
     var sidebarVisible by rememberSaveable { mutableStateOf(false) }
+    val tabBarAppearanceModifier = Modifier
+        .then(
+            if (tabBarBackgroundColor != Color.Unspecified) {
+                Modifier.background(tabBarBackgroundColor, Capsule())
+            } else {
+                Modifier
+            },
+        )
+        .then(
+            if (tabBarShadowColor != Color.Unspecified) {
+                Modifier.border(0.5.dp, tabBarShadowColor, Capsule())
+            } else {
+                Modifier
+            },
+        )
     BoxWithConstraints(modifier.fillMaxSize()) {
         val regular = maxWidth >= RegularWidthBreakpoint
         val bars = WindowInsets.systemBars.asPaddingValues()
@@ -418,10 +443,12 @@ fun LiquidAdaptiveTabScaffold(
                             .align(Alignment.TopCenter)
                             .systemBarsPadding()
                             .padding(top = 8.dp)
-                            .graphicsLayer { alpha = barAlpha.coerceIn(0f, 1f) },
+                            .graphicsLayer { alpha = barAlpha.coerceIn(0f, 1f) }
+                            .then(tabBarAppearanceModifier),
                         onToggleSidebar = { sidebarVisible = true },
                         selectedColor = selectedColor,
                         sidebarIcon = sidebarIcon,
+                        unselectedColor = unselectedColor,
                     )
                 }
             }
@@ -508,13 +535,18 @@ fun LiquidAdaptiveTabScaffold(
                     onTabSelected = { onSelect(barTabs[it].key) },
                     backdrop = backdrop,
                     tabsCount = barTabs.size,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).then(tabBarAppearanceModifier),
                     accentColor = selectedColor
                 ) {
                     barTabs.forEach { tab ->
+                        val itemColor = if (tab.key == selectedKey) {
+                            selectedColor
+                        } else {
+                            unselectedColor.takeIf { it != Color.Unspecified } ?: GlassColors.label()
+                        }
                         LiquidBottomTab({ onSelect(tab.key) }) {
-                            GlassIcon(tab.icon, GlassColors.label(), Modifier.size(26.dp))
-                            BasicText(tab.title, style = TextStyle(GlassColors.label(), 11.sp, FontWeight.Medium))
+                            GlassIcon(tab.icon, itemColor, Modifier.size(26.dp))
+                            BasicText(tab.title, style = TextStyle(itemColor, 11.sp, FontWeight.Medium))
                         }
                     }
                 }

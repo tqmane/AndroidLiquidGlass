@@ -23,6 +23,7 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.Shadow
+import com.kyant.backdrop.uikit.UIColor
 
 /**
  * Ambient [Backdrop] sampled by UIKit-style controls and no-backdrop `liquidGlass` overloads.
@@ -106,46 +107,38 @@ object GlassColors {
 
     @Composable
     @ReadOnlyComposable
-    fun accent(): Color = LocalGlassAccent.current ?: if (isGlassDark()) BlueDark else Blue
+    fun accent(): Color = UIColor.tintColor
 
     @Composable
     @ReadOnlyComposable
-    internal fun toggleAccent(): Color = LocalGlassAccent.current ?: if (isGlassDark()) Color(0xFF30D158) else Green
+    internal fun toggleAccent(): Color = UIColor.systemGreen
 
     @Composable
-    fun red(): Color = if (isGlassDark()) RedDark else Red
-
-    @Composable
-    @ReadOnlyComposable
-    fun destructive(): Color = if (isGlassDark()) RedDark else Red
+    fun red(): Color = UIColor.systemRed
 
     @Composable
     @ReadOnlyComposable
-    fun label(): Color = if (isGlassDark()) Color.White else Color.Black
+    fun destructive(): Color = UIColor.systemRed
 
     @Composable
     @ReadOnlyComposable
-    fun secondaryLabel(): Color =
-        if (isGlassDark()) Color(0xFFEBEBF5).copy(alpha = 0.6f)
-        else Color(0xFF3C3C43).copy(alpha = 0.6f)
+    fun label(): Color = UIColor.label
 
     @Composable
     @ReadOnlyComposable
-    fun separator(): Color =
-        if (isGlassDark()) Color(0xFF545458).copy(alpha = 0.6f)
-        else Color(0xFF3C3C43).copy(alpha = 0.29f)
+    fun secondaryLabel(): Color = UIColor.secondaryLabel
 
     @Composable
     @ReadOnlyComposable
-    fun fill(): Color =
-        if (isGlassDark()) Color(0xFF787880).copy(alpha = 0.36f)
-        else Color(0xFF787880).copy(alpha = 0.2f)
+    fun separator(): Color = UIColor.separator
 
     @Composable
     @ReadOnlyComposable
-    fun tertiaryFill(): Color =
-        if (isGlassDark()) Color(0xFF787880).copy(alpha = 0.24f)
-        else Color(0xFF787880).copy(alpha = 0.12f)
+    fun fill(): Color = UIColor.systemFill
+
+    @Composable
+    @ReadOnlyComposable
+    fun tertiaryFill(): Color = UIColor.tertiarySystemFill
 }
 
 /**

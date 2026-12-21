@@ -184,6 +184,9 @@ fun LiquidSegmentedControl(
     sizing: SegmentSizing = SegmentSizing.Equal,
     backdrop: Backdrop? = null,
     selectedSegmentTintColor: Color = Color.Unspecified,
+    titleColor: Color = Color.Unspecified,
+    selectedTitleColor: Color = Color.Unspecified,
+    backgroundColor: Color = Color.Unspecified,
 ) {
     val glass = LocalLiquidGlassStyle.current
     if (segments.isEmpty()) return
@@ -382,7 +385,7 @@ fun LiquidSegmentedControl(
                         .height(LiquidSegmentedControlDefaults.TrackHeight)
                         .clip(capsuleShape)
                         .background(
-                            if (isLightTheme) {
+                            backgroundColor.takeIf { it != Color.Unspecified } ?: if (isLightTheme) {
                                 LiquidSegmentedControlDefaults.LightTrackColor
                             } else {
                                 LiquidSegmentedControlDefaults.DarkTrackColor
@@ -409,7 +412,9 @@ fun LiquidSegmentedControl(
                         }
                         val isSelected = !momentary && selected == index
                         val labelColor = when {
+                            isSelected && selectedTitleColor != Color.Unspecified -> selectedTitleColor
                             isSelected && selectedSegmentTintColor != Color.Unspecified -> Color.White
+                            titleColor != Color.Unspecified -> titleColor
                             !segment.enabled && isLightTheme ->
                                 LiquidSegmentedControlDefaults.LightDisabledLabelColor
                             !segment.enabled ->
@@ -577,7 +582,9 @@ fun LiquidSegmentedControl(
             ) {
                 segments.forEachIndexed { index, segment ->
                     val labelColor = when {
+                        !momentary && selected == index && selectedTitleColor != Color.Unspecified -> selectedTitleColor
                         !momentary && selected == index && selectedSegmentTintColor != Color.Unspecified -> Color.White
+                        titleColor != Color.Unspecified -> titleColor
                         !segment.enabled && isLightTheme ->
                             LiquidSegmentedControlDefaults.LightDisabledLabelColor
                         !segment.enabled ->

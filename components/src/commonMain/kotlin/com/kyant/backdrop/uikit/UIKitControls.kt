@@ -87,27 +87,16 @@ fun UISwitch(
     val currentIsOn by rememberUpdatedState(isOn)
     val readState = remember { { currentIsOn } }
     val thumbColor = thumbTintColor.takeIf { it.isSpecified } ?: Color.White
-    if (onTintColor.isSpecified) {
-        CompositionLocalProvider(LocalGlassAccent provides onTintColor) {
-            LiquidToggle(
-                selected = readState,
-                onSelect = onValueChange,
-                backdrop = backdrop,
-                modifier = modifier,
-                thumbColor = thumbColor,
-                enabled = enabled,
-            )
-        }
-    } else {
-        LiquidToggle(
-            selected = readState,
-            onSelect = onValueChange,
-            backdrop = backdrop,
-            modifier = modifier,
-            thumbColor = thumbColor,
-            enabled = enabled,
-        )
-    }
+    val resolvedOnTintColor = onTintColor.takeIf { it.isSpecified } ?: GlassColors.accent()
+    LiquidToggle(
+        selected = readState,
+        onSelect = onValueChange,
+        backdrop = backdrop,
+        modifier = modifier,
+        thumbColor = thumbColor,
+        enabled = enabled,
+        onTintColor = resolvedOnTintColor,
+    )
 }
 
 /**
@@ -210,6 +199,9 @@ fun UISegmentedControl(
     backdrop: Backdrop? = LocalGlassBackdrop.current,
     enabledSegments: Set<Int>? = null,
     selectedSegmentTintColor: Color = Color.Unspecified,
+    titleColor: Color = Color.Unspecified,
+    selectedTitleColor: Color = Color.Unspecified,
+    backgroundColor: Color = Color.Unspecified,
 ) {
     val segments = remember(items, enabledSegments) {
         items.mapIndexed { index, title ->
@@ -225,6 +217,9 @@ fun UISegmentedControl(
         sizing = if (apportionsSegmentWidthsByContent) SegmentSizing.ByContent else SegmentSizing.Equal,
         backdrop = backdrop,
         selectedSegmentTintColor = selectedSegmentTintColor,
+        titleColor = titleColor,
+        selectedTitleColor = selectedTitleColor,
+        backgroundColor = backgroundColor,
     )
 }
 
@@ -241,6 +236,9 @@ fun UISegmentedControl(
     backdrop: Backdrop? = LocalGlassBackdrop.current,
     enabledSegments: Set<Int>? = null,
     selectedSegmentTintColor: Color = Color.Unspecified,
+    titleColor: Color = Color.Unspecified,
+    selectedTitleColor: Color = Color.Unspecified,
+    backgroundColor: Color = Color.Unspecified,
 ) {
     val painters = icons.map { (vec, label) -> rememberVectorPainter(vec) to label }
     val segments = remember(painters, enabledSegments) {
@@ -260,6 +258,9 @@ fun UISegmentedControl(
         momentary = isMomentary,
         backdrop = backdrop,
         selectedSegmentTintColor = selectedSegmentTintColor,
+        titleColor = titleColor,
+        selectedTitleColor = selectedTitleColor,
+        backgroundColor = backgroundColor,
     )
 }
 
@@ -274,6 +275,9 @@ fun UISegmentedControl(
     backdrop: Backdrop? = LocalGlassBackdrop.current,
     enabledSegments: Set<Int>? = null,
     selectedSegmentTintColor: Color = Color.Unspecified,
+    titleColor: Color = Color.Unspecified,
+    selectedTitleColor: Color = Color.Unspecified,
+    backgroundColor: Color = Color.Unspecified,
 ) {
     val segments = items.mapIndexed { index, item ->
         SegmentItem(
@@ -291,6 +295,9 @@ fun UISegmentedControl(
         momentary = isMomentary,
         backdrop = backdrop,
         selectedSegmentTintColor = selectedSegmentTintColor,
+        titleColor = titleColor,
+        selectedTitleColor = selectedTitleColor,
+        backgroundColor = backgroundColor,
     )
 }
 
@@ -309,7 +316,9 @@ fun UIStepper(
     enabled: Boolean = true,
     autorepeat: Boolean = true,
     isContinuous: Boolean = true,
+    tintColor: Color = Color.Unspecified,
 ) {
+    val resolvedTintColor = tintColor.takeIf { it.isSpecified } ?: GlassColors.accent()
     LiquidStepper(
         value = value,
         onValueChange = onValueChange,
@@ -321,6 +330,7 @@ fun UIStepper(
         enabled = enabled,
         autorepeat = autorepeat,
         isContinuous = isContinuous,
+        tintColor = resolvedTintColor,
     )
 }
 
@@ -483,7 +493,16 @@ fun UISearchBar(
     icons: LiquidSearchBarIcons = LiquidSearchBarIcons(),
     onSearchButtonClicked: (String) -> Unit = {},
     backdrop: Backdrop = LocalGlassBackdrop.current,
+    tintColor: Color = Color.Unspecified,
+    textColor: Color = Color.Unspecified,
+    placeholderTextColor: Color = Color.Unspecified,
+    backgroundColor: Color = Color.Unspecified,
+    searchTextFieldBackgroundColor: Color = Color.Unspecified,
 ) {
+    val resolvedTintColor = tintColor.takeIf { it.isSpecified } ?: GlassColors.accent()
+    val resolvedTextColor = textColor.takeIf { it.isSpecified } ?: GlassColors.label()
+    val resolvedPlaceholderColor = placeholderTextColor.takeIf { it.isSpecified } ?: UIColor.placeholderText
+    val resolvedBackgroundColor = searchTextFieldBackgroundColor.takeIf { it.isSpecified } ?: backgroundColor
     when (style) {
         UISearchBarStyle.Prominent -> {
             LiquidSearchBar(
@@ -494,6 +513,10 @@ fun UISearchBar(
                 placeholder = placeholder,
                 icons = icons,
                 onSearch = onSearchButtonClicked,
+                textColor = resolvedTextColor,
+                placeholderColor = resolvedPlaceholderColor,
+                tintColor = resolvedTintColor,
+                backgroundColor = resolvedBackgroundColor,
             )
         }
         UISearchBarStyle.Minimal -> {
@@ -503,6 +526,10 @@ fun UISearchBar(
                 modifier = modifier,
                 placeholder = placeholder,
                 searchIcon = icons.search,
+                textColor = resolvedTextColor,
+                placeholderColor = resolvedPlaceholderColor,
+                tintColor = resolvedTintColor,
+                backgroundColor = resolvedBackgroundColor,
             )
         }
     }

@@ -27,6 +27,7 @@ enum class CatalogDestination {
     UIKitLists,
     UIKitCompositions,
     UIKitControls,
+    UIKitColorsTint,
 
     LockScreen,
     DynamicIsland,

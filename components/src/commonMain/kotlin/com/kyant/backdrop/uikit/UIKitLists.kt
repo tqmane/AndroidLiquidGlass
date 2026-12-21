@@ -171,11 +171,12 @@ internal fun sectionIndexHitTest(y: Float, height: Float, titleCount: Int): Int 
 fun UIRefreshControl(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
-    tintColor: Color = GlassColors.accent(),
+    tintColor: Color = Color.Unspecified,
     attributedTitle: String? = null,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val resolvedTintColor = tintColor.takeIf { it != Color.Unspecified } ?: GlassColors.accent()
     val density = LocalDensity.current
     val refreshHoldPx = with(density) { 56.dp.toPx() }
     val maximumPullPx = with(density) { 96.dp.toPx() }
@@ -229,7 +230,7 @@ fun UIRefreshControl(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 UIRefreshSpokes(
-                    tintColor = tintColor,
+                    tintColor = resolvedTintColor,
                     progress = progress,
                     isSpinning = isRefreshing,
                     modifier = Modifier.size(22.dp),

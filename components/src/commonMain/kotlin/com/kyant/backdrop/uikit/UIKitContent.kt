@@ -42,6 +42,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -233,6 +235,9 @@ class UITableViewScope internal constructor() {
     }
 }
 
+private val LocalUITableViewSeparatorColor = compositionLocalOf<Color?> { null }
+private val LocalUITableViewSelectionBackgroundColor = compositionLocalOf<Color?> { null }
+
 object UITableViewDefaults {
     /** `secondarySystemGroupedBackground`; inside a presented sheet, the translucent cell of the partial detent that turns opaque past halfway up. */
     @Composable
@@ -240,21 +245,20 @@ object UITableViewDefaults {
         val light = !isGlassDark()
         val sheet = LocalUISheetScope.current
         val modalSurface = LocalUIModalSurface.current
+        val cellColor = UIColor.secondarySystemGroupedBackground
         return when {
             sheet != null && light -> lerpPremultiplied(
                 Color.Black.copy(alpha = 0.05f),
-                Color.White.copy(alpha = 0.78f),
+                cellColor.copy(alpha = 0.78f),
                 sheet.material,
             )
             sheet != null -> lerpPremultiplied(
                 Color.White.copy(alpha = 0.08f),
-                Color(0xFF2C2C2E).copy(alpha = 0.72f),
+                cellColor.copy(alpha = 0.72f),
                 sheet.material,
             )
-            modalSurface && light -> Color.White.copy(alpha = 0.62f)
-            modalSurface -> Color(0xFF2C2C2E).copy(alpha = 0.62f)
-            light -> Color.White
-            else -> Color(0xFF1C1C1E)
+            modalSurface -> cellColor.copy(alpha = 0.62f)
+            else -> cellColor
         }
     }
 }
@@ -266,7 +270,7 @@ object UITableViewDefaults {
 @Composable
 fun UITableView(
     modifier: Modifier = Modifier,
-    cellBackgroundColor: Color = UITableViewDefaults.cellBackgroundColor(),
+    cellBackgroundColor: Color = Color.Unspecified,
     style: UITableViewStyle = UITableViewStyle.InsetGrouped,
     isEditing: Boolean = false,
     allowsMultipleSelectionDuringEditing: Boolean = false,
@@ -275,7 +279,10 @@ fun UITableView(
     onDelete: ((section: Int, row: Int) -> Unit)? = null,
     onMove: ((from: Pair<Int, Int>, to: Pair<Int, Int>) -> Unit)? = null,
     sectionIndexTitles: List<String>? = null,
-    sectionIndexColor: Color = GlassColors.accent(),
+    sectionIndexColor: Color = Color.Unspecified,
+    tableBackgroundColor: Color = Color.Unspecified,
+    separatorColor: Color = Color.Unspecified,
+    selectionBackgroundColor: Color = Color.Unspecified,
     content: UITableViewScope.() -> Unit,
 ) {
     val scope = UITableViewScope().apply(content)
@@ -286,22 +293,27 @@ fun UITableView(
     }
     val coroutineScope = rememberCoroutineScope()
     var openSwipeRow by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    val tableBackgroundColor = if (LocalUIModalSurface.current) {
-        Color.Transparent
-    } else {
-        when {
-            style == UITableViewStyle.Sidebar ->
-                if (isGlassDark()) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
-            style == UITableViewStyle.Plain || style == UITableViewStyle.SidebarPlain ->
-                if (isGlassDark()) Color.Black else Color.White
-            isGlassDark() -> Color.Black
-            else -> Color(0xFFF2F2F7)
-        }
+    val resolvedTableBackgroundColor = tableBackgroundColor.takeIf { it != Color.Unspecified } ?: when {
+        LocalUIModalSurface.current -> Color.Transparent
+        style == UITableViewStyle.Sidebar -> UIColor.secondarySystemBackground
+        style == UITableViewStyle.Plain || style == UITableViewStyle.SidebarPlain -> UIColor.systemBackground
+        else -> UIColor.groupTableViewBackground
     }
-    Box(
-        (if (indexTitles != null) modifier.fillMaxSize() else modifier.fillMaxWidth())
-            .background(tableBackgroundColor),
+    val resolvedCellBackgroundColor = cellBackgroundColor.takeIf { it != Color.Unspecified } ?: when {
+        LocalUIModalSurface.current -> UITableViewDefaults.cellBackgroundColor()
+        style == UITableViewStyle.Sidebar -> UIColor.secondarySystemBackground
+        style == UITableViewStyle.Plain || style == UITableViewStyle.SidebarPlain -> UIColor.systemBackground
+        else -> UITableViewDefaults.cellBackgroundColor()
+    }
+    val resolvedSectionIndexColor = sectionIndexColor.takeIf { it != Color.Unspecified } ?: UIColor.tintColor
+    CompositionLocalProvider(
+        LocalUITableViewSeparatorColor provides separatorColor.takeIf { it != Color.Unspecified },
+        LocalUITableViewSelectionBackgroundColor provides selectionBackgroundColor.takeIf { it != Color.Unspecified },
     ) {
+      Box(
+        (if (indexTitles != null) modifier.fillMaxSize() else modifier.fillMaxWidth())
+            .background(resolvedTableBackgroundColor),
+      ) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -326,7 +338,7 @@ fun UITableView(
                         UITableViewStyle.InsetGrouped -> {
                             GroupedSection(header, Color.Transparent) {
                                 UITableViewSectionRows(
-                                    section, sectionIndex, style, cellBackgroundColor,
+                                    section, sectionIndex, style, resolvedCellBackgroundColor,
                                     isEditing, allowsMultipleSelectionDuringEditing, selectedRows,
                                     onSelectionChange, onDelete, onMove, openSwipeRow, { openSwipeRow = it },
                                 )
@@ -335,20 +347,20 @@ fun UITableView(
                         UITableViewStyle.Grouped -> {
                             Column(Modifier.fillMaxWidth()) {
                                 header?.let { UITableViewSectionHeader(it, style) }
-                                Box(Modifier.fillMaxWidth().height(0.5.dp).background(GlassColors.separator()))
+                                Box(Modifier.fillMaxWidth().height(0.5.dp).background(tableSeparatorColor()))
                                 UITableViewSectionRows(
-                                    section, sectionIndex, style, cellBackgroundColor,
+                                    section, sectionIndex, style, resolvedCellBackgroundColor,
                                     isEditing, allowsMultipleSelectionDuringEditing, selectedRows,
                                     onSelectionChange, onDelete, onMove, openSwipeRow, { openSwipeRow = it },
                                 )
-                                Box(Modifier.fillMaxWidth().height(0.5.dp).background(GlassColors.separator()))
+                                Box(Modifier.fillMaxWidth().height(0.5.dp).background(tableSeparatorColor()))
                             }
                         }
                         UITableViewStyle.Plain -> {
                             Column(Modifier.fillMaxWidth()) {
                                 header?.let { UITableViewSectionHeader(it, style) }
                                 UITableViewSectionRows(
-                                    section, sectionIndex, style, cellBackgroundColor,
+                                    section, sectionIndex, style, resolvedCellBackgroundColor,
                                     isEditing, allowsMultipleSelectionDuringEditing, selectedRows,
                                     onSelectionChange, onDelete, onMove, openSwipeRow, { openSwipeRow = it },
                                 )
@@ -358,7 +370,7 @@ fun UITableView(
                             Column(Modifier.fillMaxWidth()) {
                                 header?.let { UITableViewSectionHeader(it, style) }
                                 UITableViewSectionRows(
-                                    section, sectionIndex, style, cellBackgroundColor,
+                                    section, sectionIndex, style, resolvedCellBackgroundColor,
                                     isEditing, allowsMultipleSelectionDuringEditing, selectedRows,
                                     onSelectionChange, onDelete, onMove, openSwipeRow, { openSwipeRow = it },
                                 )
@@ -368,7 +380,7 @@ fun UITableView(
                             Column(Modifier.fillMaxWidth()) {
                                 header?.let { UITableViewSectionHeader(it, style) }
                                 UITableViewSectionRows(
-                                    section, sectionIndex, style, cellBackgroundColor,
+                                    section, sectionIndex, style, resolvedCellBackgroundColor,
                                     isEditing, allowsMultipleSelectionDuringEditing, selectedRows,
                                     onSelectionChange, onDelete, onMove, openSwipeRow, { openSwipeRow = it },
                                 )
@@ -393,7 +405,7 @@ fun UITableView(
         indexTitles?.let { titles ->
             UITableViewSectionIndexBar(
                 titles = titles,
-                color = sectionIndexColor,
+                color = resolvedSectionIndexColor,
                 modifier = Modifier.align(Alignment.CenterEnd),
             ) { titleIndex ->
                 val title = titles[titleIndex]
@@ -405,6 +417,7 @@ fun UITableView(
                 coroutineScope.launch { scrollState.animateScrollTo(sectionPositions[targetSection]) }
             }
         }
+      }
     }
 }
 
@@ -446,6 +459,10 @@ private fun BoxScope.UITableViewSectionIndexBar(
 }
 
 @Composable
+private fun tableSeparatorColor(): Color =
+    LocalUITableViewSeparatorColor.current ?: UIColor.separator
+
+@Composable
 private fun UITableViewSectionHeader(text: String, style: UITableViewStyle) {
     val isSidebar = style == UITableViewStyle.Sidebar || style == UITableViewStyle.SidebarPlain
     BasicText(
@@ -480,16 +497,7 @@ private fun UITableViewSectionRows(
 ) {
     val cellBackdrop = rememberLayerBackdrop()
     val accessoryBackdrop = rememberCombinedBackdrop(LocalGlassBackdrop.current, cellBackdrop)
-    val effectiveCellBackgroundColor = if (LocalUIModalSurface.current) {
-        cellBackgroundColor
-    } else {
-        when (tableStyle) {
-            UITableViewStyle.Sidebar -> if (isGlassDark()) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
-            UITableViewStyle.SidebarPlain -> if (isGlassDark()) Color.Black else Color.White
-            UITableViewStyle.Plain -> if (isGlassDark()) Color.Black else cellBackgroundColor
-            else -> cellBackgroundColor
-        }
-    }
+    val effectiveCellBackgroundColor = cellBackgroundColor
     Box(Modifier.fillMaxWidth()) {
         Box(Modifier.matchParentSize().layerBackdrop(cellBackdrop).background(effectiveCellBackgroundColor))
         Column(Modifier.fillMaxWidth()) {
@@ -541,6 +549,8 @@ private fun UITableViewCellRow(
     val leadingAccessories = accessories.filter { it.isLeading() }
     val trailingAccessories = accessories.filterNot { it.isLeading() }
     val sidebar = context.tableStyle == UITableViewStyle.Sidebar || context.tableStyle == UITableViewStyle.SidebarPlain
+    val resolvedSelectionBackgroundColor = LocalUITableViewSelectionBackgroundColor.current
+        ?: if (sidebar) UIColor.tertiarySystemFill else UIColor.systemFill
     val rowKey = context.sectionIndex to context.rowIndex
     val selectedInEditMode = rowKey in context.selectedRows
     val rowSelected = isSelected || selectedInEditMode
@@ -573,7 +583,7 @@ private fun UITableViewCellRow(
                         .padding(start = if (context.isEditing || image != null || leadingAccessories.isNotEmpty()) 54.dp else 16.dp)
                         .fillMaxWidth()
                         .height(0.5.dp)
-                        .background(GlassColors.separator()),
+                        .background(tableSeparatorColor()),
                 )
             }
             UITableViewSwipeActions(
@@ -595,8 +605,8 @@ private fun UITableViewCellRow(
                         .heightIn(min = if (style == UITableViewCellStyle.Subtitle) 64.dp else if (sidebar) 44.dp else 50.dp)
                         .then(
                             when {
-                                context.isEditing && selectedInEditMode -> Modifier.background(GlassColors.fill())
-                                isHighlighted || isSelected -> Modifier.background(if (sidebar) GlassColors.tertiaryFill() else GlassColors.fill())
+                                context.isEditing && selectedInEditMode -> Modifier.background(resolvedSelectionBackgroundColor)
+                                isHighlighted || isSelected -> Modifier.background(resolvedSelectionBackgroundColor)
                                 else -> Modifier
                             },
                         )
@@ -1113,32 +1123,50 @@ fun UITextField(
     leftView: ImageVector? = null,
     enabled: Boolean = true,
     rightView: ImageVector? = null,
+    textColor: Color = Color.Unspecified,
+    placeholderTextColor: Color = Color.Unspecified,
+    tintColor: Color = Color.Unspecified,
+    backgroundColor: Color = Color.Unspecified,
+    borderColor: Color = Color.Unspecified,
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val darkAppearance = isGlassDark()
     val shape = if (borderStyle == UITextFieldBorderStyle.RoundedRect) RoundedRectangle(6.dp) else RectangleShape
-    val background = when (borderStyle) {
+    val resolvedTintColor = tintColor.takeIf { it.isSpecified } ?: GlassColors.accent()
+    val resolvedTextColor = textColor.takeIf { it.isSpecified } ?: GlassColors.label()
+    val resolvedPlaceholderColor = placeholderTextColor.takeIf { it.isSpecified } ?: UIColor.placeholderText
+    val fieldBackground = backgroundColor.takeIf { it.isSpecified } ?: when (borderStyle) {
         UITextFieldBorderStyle.None, UITextFieldBorderStyle.Line -> Color.Transparent
         UITextFieldBorderStyle.Bezel ->
-            if (darkAppearance) Color(0xFF1C1C1E) else Color.White
+            if (darkAppearance) UIColor.secondarySystemBackground else UIColor.systemBackground
         UITextFieldBorderStyle.RoundedRect ->
-            if (darkAppearance) Color(0xFF3A3A3C) else Color.White
+            if (darkAppearance) UIColor.tertiarySystemFill else UIColor.systemBackground
     }
+    val bezelInsetEdge = borderColor.takeIf { it.isSpecified }
+        ?: if (darkAppearance) Color(0xFF6E6E73) else Color(0xFF8E8E93)
+    val bezelOuterEdge = if (darkAppearance) UIColor.opaqueSeparator else UIColor.systemGray5
     val border = when (borderStyle) {
         UITextFieldBorderStyle.None -> Modifier
-        UITextFieldBorderStyle.Line -> Modifier.border(1.dp, GlassColors.label(), shape)
+        UITextFieldBorderStyle.Line -> Modifier.border(
+            1.dp,
+            borderColor.takeIf { it.isSpecified } ?: GlassColors.label(),
+            shape,
+        )
         UITextFieldBorderStyle.Bezel -> Modifier.drawWithContent {
             drawContent()
-            val insetEdge = if (darkAppearance) Color(0xFF6E6E73) else Color(0xFF8E8E93)
-            val outerEdge = if (darkAppearance) Color(0xFF3A3A3C) else Color(0xFFE5E5EA)
-            drawLine(insetEdge, Offset(0f, 0f), Offset(size.width, 0f), 1.5.dp.toPx())
-            drawLine(insetEdge, Offset(0f, 0f), Offset(0f, size.height), 1.5.dp.toPx())
-            drawLine(outerEdge, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
-            drawLine(outerEdge, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
+            drawLine(bezelInsetEdge, Offset(0f, 0f), Offset(size.width, 0f), 1.5.dp.toPx())
+            drawLine(bezelInsetEdge, Offset(0f, 0f), Offset(0f, size.height), 1.5.dp.toPx())
+            drawLine(bezelOuterEdge, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+            drawLine(bezelOuterEdge, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx())
         }
         UITextFieldBorderStyle.RoundedRect ->
-            Modifier.border(0.5.dp, if (darkAppearance) Color(0xFF48484A) else Color(0xFFD1D1D6), shape)
+            Modifier.border(
+                0.5.dp,
+                borderColor.takeIf { it.isSpecified }
+                    ?: if (darkAppearance) UIColor.systemGray3 else UIColor.systemGray4,
+                shape,
+            )
     }
     val showsClearButton = enabled && text.isNotEmpty() && when (clearButtonMode) {
         UITextFieldViewMode.Never -> false
@@ -1150,68 +1178,75 @@ fun UITextField(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(background)
+            .background(fieldBackground)
             .then(border)
     ) {
-        BasicTextField(
-            value = text,
-            onValueChange = onTextChange,
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { isFocused = it.isFocused },
-            enabled = enabled,
-            singleLine = true,
-            textStyle = TextStyle(
-                if (enabled) GlassColors.label() else GlassColors.secondaryLabel(),
-                17.sp,
+        CompositionLocalProvider(
+            LocalTextSelectionColors provides TextSelectionColors(
+                handleColor = resolvedTintColor,
+                backgroundColor = resolvedTintColor.copy(alpha = 0.4f),
             ),
-            cursorBrush = SolidColor(GlassColors.accent()),
-            visualTransformation = if (isSecureTextEntry) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = returnKeyType.imeAction),
-            keyboardActions = KeyboardActions(
-                onNext = { focusManager.moveFocus(FocusDirection.Down) },
-                onDone = { focusManager.clearFocus() },
-            ),
-            decorationBox = { innerTextField ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .padding(horizontal = if (borderStyle == UITextFieldBorderStyle.RoundedRect) 16.dp else 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (leftView != null) {
-                        GlassIcon(leftView, GlassColors.accent(), Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (text.isEmpty()) {
-                            BasicText(
-                                placeholder,
-                                style = TextStyle(GlassColors.secondaryLabel().copy(alpha = 0.5f), 17.sp),
-                                maxLines = 1,
+        ) {
+            BasicTextField(
+                value = text,
+                onValueChange = onTextChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { isFocused = it.isFocused },
+                enabled = enabled,
+                singleLine = true,
+                textStyle = TextStyle(
+                    if (enabled) resolvedTextColor else GlassColors.secondaryLabel(),
+                    17.sp,
+                ),
+                cursorBrush = SolidColor(resolvedTintColor),
+                visualTransformation = if (isSecureTextEntry) PasswordVisualTransformation() else VisualTransformation.None,
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = returnKeyType.imeAction),
+                keyboardActions = KeyboardActions(
+                    onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                    onDone = { focusManager.clearFocus() },
+                ),
+                decorationBox = { innerTextField ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .padding(horizontal = if (borderStyle == UITextFieldBorderStyle.RoundedRect) 16.dp else 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (leftView != null) {
+                            GlassIcon(leftView, resolvedTintColor, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (text.isEmpty()) {
+                                BasicText(
+                                    placeholder,
+                                    style = TextStyle(resolvedPlaceholderColor, 17.sp),
+                                    maxLines = 1,
+                                )
+                            }
+                            innerTextField()
+                        }
+                        if (rightView != null) {
+                            Spacer(Modifier.width(8.dp))
+                            if (rightView == GlassIcons.XmarkCircleFill) {
+                                UITextFieldXmarkCircle(resolvedTintColor)
+                            } else {
+                                GlassIcon(rightView, resolvedTintColor, Modifier.size(20.dp))
+                            }
+                        }
+                        if (showsClearButton) {
+                            Spacer(Modifier.width(8.dp))
+                            UITextFieldXmarkCircle(
+                                color = Color(0xFF8E8E93),
+                                modifier = Modifier.clickable { onTextChange("") },
                             )
                         }
-                        innerTextField()
                     }
-                    if (rightView != null) {
-                        Spacer(Modifier.width(8.dp))
-                        if (rightView == GlassIcons.XmarkCircleFill) {
-                            UITextFieldXmarkCircle(GlassColors.accent())
-                        } else {
-                            GlassIcon(rightView, GlassColors.accent(), Modifier.size(20.dp))
-                        }
-                    }
-                    if (showsClearButton) {
-                        Spacer(Modifier.width(8.dp))
-                        UITextFieldXmarkCircle(
-                            color = Color(0xFF8E8E93),
-                            modifier = Modifier.clickable { onTextChange("") },
-                        )
-                    }
-                }
-            },
-        )
+                },
+            )
+        }
     }
 }
 

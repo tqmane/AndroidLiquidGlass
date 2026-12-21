@@ -1,5 +1,7 @@
 package com.kyant.backdrop.uikit
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -42,10 +45,10 @@ import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import androidx.compose.runtime.CompositionLocalProvider
 import com.kyant.backdrop.catalog.components.GlassColors
 import com.kyant.backdrop.catalog.components.GlassIcon
 import com.kyant.backdrop.catalog.components.GlassIcons
+import com.kyant.backdrop.catalog.components.LocalGlassAccent
 import com.kyant.backdrop.catalog.components.LiquidAdaptiveTabScaffold
 import com.kyant.backdrop.catalog.components.LiquidBottomTab
 import com.kyant.backdrop.catalog.components.LiquidBottomTabs
@@ -61,6 +64,7 @@ import com.kyant.backdrop.catalog.components.LocalGlassBackdrop
 import com.kyant.backdrop.catalog.components.LocalLiquidGlassStyle
 import com.kyant.backdrop.catalog.components.liquidMenuAnchor
 import com.kyant.backdrop.catalog.components.rememberLiquidMenuAnchor
+import com.kyant.shapes.Capsule
 
 /**
  * iOS 26 `UIBarButtonItem`: represents an icon, text, system action, menu trigger, custom view, or flexible/fixed spacer
@@ -261,6 +265,7 @@ private fun RenderBarCluster(
                                 action.onClick()
                             }
                         },
+                        color = GlassColors.accent(),
                         modifier = if (action.menu != null) Modifier.liquidMenuAnchor(anchor) else Modifier,
                     )
                 }
@@ -270,11 +275,7 @@ private fun RenderBarCluster(
             val action = cluster.item
             val anchor = rememberLiquidMenuAnchor()
             val accent = GlassColors.accent()
-            val tint = when {
-                action.tintColor.isSpecified -> action.tintColor
-                action.style == UIBarButtonItem.Style.Prominent -> accent
-                else -> Color.Unspecified
-            }
+            val tint = action.tintColor.takeIf { it.isSpecified } ?: accent
             val trigger: () -> Unit = {
                 if (action.menu != null) {
                     viewController.presentMenu(anchor, action.menu)
@@ -310,6 +311,29 @@ private fun RenderBarCluster(
     }
 }
 
+@Immutable
+data class UINavigationBarAppearance(
+    val backgroundColor: Color = Color.Unspecified,
+    val shadowColor: Color = Color.Unspecified,
+    val titleTextColor: Color = Color.Unspecified,
+    val subtitleTextColor: Color = Color.Unspecified,
+    val largeTitleTextColor: Color = Color.Unspecified,
+)
+
+@Immutable
+data class UIToolbarAppearance(
+    val backgroundColor: Color = Color.Unspecified,
+    val shadowColor: Color = Color.Unspecified,
+)
+
+@Immutable
+data class UITabBarAppearance(
+    val backgroundColor: Color = Color.Unspecified,
+    val shadowColor: Color = Color.Unspecified,
+    val selectedItemTintColor: Color = Color.Unspecified,
+    val unselectedItemTintColor: Color = Color.Unspecified,
+)
+
 /**
  * iOS 26 `UINavigationBar`: floating Liquid Glass navigation bar with optional back button,
  * centered inline title + subtitle (or large title below), and automatically grouped leading/trailing
@@ -325,8 +349,14 @@ fun UINavigationBar(
     leadingItems: List<UIBarButtonItem> = emptyList(),
     trailingItems: List<UIBarButtonItem> = emptyList(),
     backdrop: Backdrop = LocalGlassBackdrop.current,
+    tintColor: Color = Color.Unspecified,
+    appearance: UINavigationBarAppearance = UINavigationBarAppearance(),
     titleView: (@Composable () -> Unit)? = null,
 ) {
+    val resolvedTintColor = tintColor.takeIf { it.isSpecified } ?: GlassColors.accent()
+    val resolvedTitleColor = appearance.titleTextColor.takeIf { it.isSpecified } ?: GlassColors.label()
+    val resolvedSubtitleColor = appearance.subtitleTextColor.takeIf { it.isSpecified } ?: GlassColors.secondaryLabel()
+    val resolvedLargeTitleColor = appearance.largeTitleTextColor.takeIf { it.isSpecified } ?: resolvedTitleColor
     val allLeading = remember(onBack, leadingItems) {
         buildList {
             if (onBack != null) {
@@ -338,11 +368,19 @@ fun UINavigationBar(
     val leadingClusters = remember(allLeading) { clusterBarButtonItems(allLeading) }
     val trailingClusters = remember(trailingItems) { clusterBarButtonItems(trailingItems) }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
+    CompositionLocalProvider(LocalGlassAccent provides resolvedTintColor) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .then(
+                    if (appearance.backgroundColor.isSpecified) {
+                        Modifier.background(appearance.backgroundColor)
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -378,7 +416,7 @@ fun UINavigationBar(
                             BasicText(
                                 text = title,
                                 style = TextStyle(
-                                    color = GlassColors.label(),
+                                    color = resolvedTitleColor,
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     textAlign = TextAlign.Center,
@@ -390,7 +428,7 @@ fun UINavigationBar(
                                 BasicText(
                                     text = subtitle,
                                     style = TextStyle(
-                                        color = GlassColors.secondaryLabel(),
+                                        color = resolvedSubtitleColor,
                                         fontSize = 12.sp,
                                         textAlign = TextAlign.Center,
                                     ),
@@ -425,7 +463,7 @@ fun UINavigationBar(
                 text = title,
                 modifier = Modifier.padding(horizontal = 4.dp),
                 style = TextStyle(
-                    color = GlassColors.label(),
+                    color = resolvedLargeTitleColor,
                     fontSize = 34.sp,
                     fontWeight = FontWeight.Bold,
                 ),
@@ -437,7 +475,7 @@ fun UINavigationBar(
                     text = subtitle,
                     modifier = Modifier.padding(start = 4.dp, top = 2.dp),
                     style = TextStyle(
-                        color = GlassColors.secondaryLabel(),
+                        color = resolvedSubtitleColor,
                         fontSize = 15.sp,
                     ),
                     maxLines = 1,
@@ -445,7 +483,11 @@ fun UINavigationBar(
                 )
             }
         }
+        if (appearance.shadowColor.isSpecified) {
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(appearance.shadowColor))
+        }
     }
+}
 }
 
 /**
@@ -457,32 +499,52 @@ fun UIToolbar(
     items: List<UIBarButtonItem>,
     modifier: Modifier = Modifier,
     backdrop: Backdrop = LocalGlassBackdrop.current,
+    tintColor: Color = Color.Unspecified,
+    appearance: UIToolbarAppearance = UIToolbarAppearance(),
 ) {
     val clusters = remember(items) { clusterBarButtonItems(items) }
     val hasFlexibleSpace = remember(clusters) { clusters.any { it is BarCluster.Flex } }
+    val resolvedTintColor = tintColor.takeIf { it.isSpecified } ?: GlassColors.accent()
+    val barModifier = modifier
+        .widthIn(max = 560.dp)
+        .fillMaxWidth()
+        .padding(horizontal = 16.dp, vertical = 8.dp)
+        .then(
+            if (appearance.backgroundColor.isSpecified) {
+                Modifier.background(appearance.backgroundColor, Capsule())
+            } else {
+                Modifier
+            },
+        )
+        .then(
+            if (appearance.shadowColor.isSpecified) {
+                Modifier.border(0.5.dp, appearance.shadowColor, Capsule())
+            } else {
+                Modifier
+            },
+        )
 
-    LiquidGlassEffectContainer(
-        backdrop = backdrop,
-        modifier = modifier
-            .widthIn(max = 560.dp)
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        spacing = 12.dp,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = if (hasFlexibleSpace) Arrangement.Start else Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    CompositionLocalProvider(LocalGlassAccent provides resolvedTintColor) {
+        LiquidGlassEffectContainer(
+            backdrop = backdrop,
+            modifier = barModifier,
+            spacing = 12.dp,
         ) {
-            clusters.forEachIndexed { idx, cluster ->
-                when (cluster) {
-                    BarCluster.Flex -> Spacer(Modifier.weight(1f))
-                    is BarCluster.Fixed -> Spacer(Modifier.width(cluster.width))
-                    else -> {
-                        if (hasFlexibleSpace && idx > 0 && clusters[idx - 1] !is BarCluster.Flex && clusters[idx - 1] !is BarCluster.Fixed) {
-                            Spacer(Modifier.width(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = if (hasFlexibleSpace) Arrangement.Start else Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                clusters.forEachIndexed { idx, cluster ->
+                    when (cluster) {
+                        BarCluster.Flex -> Spacer(Modifier.weight(1f))
+                        is BarCluster.Fixed -> Spacer(Modifier.width(cluster.width))
+                        else -> {
+                            if (hasFlexibleSpace && idx > 0 && clusters[idx - 1] !is BarCluster.Flex && clusters[idx - 1] !is BarCluster.Fixed) {
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            RenderBarCluster(cluster, backdrop)
                         }
-                        RenderBarCluster(cluster, backdrop)
                     }
                 }
             }
@@ -571,21 +633,42 @@ fun UITabBar(
     modifier: Modifier = Modifier,
     tintColor: Color = GlassColors.accent(),
     backdrop: Backdrop? = LocalGlassBackdrop.current,
+    appearance: UITabBarAppearance = UITabBarAppearance(),
 ) {
     val currentSelected by rememberUpdatedState(selectedIndex)
     val readSelected = remember { { currentSelected } }
-    LiquidBottomTabs(
-        selectedTabIndex = readSelected,
-        onTabSelected = onTabSelected,
-        backdrop = backdrop,
-        tabsCount = items.size,
-        modifier = modifier,
-        accentColor = tintColor,
-    ) {
-        items.forEachIndexed { index, (icon, label) ->
-            LiquidBottomTab(onClick = { onTabSelected(index) }, modifier = Modifier.semantics { selected = index == selectedIndex }) {
-                GlassIcon(icon, GlassColors.label(), Modifier.size(24.dp))
-                BasicText(label, style = TextStyle(GlassColors.label(), 10.sp, FontWeight.Medium))
+    val selectedTintColor = appearance.selectedItemTintColor.takeIf { it.isSpecified } ?: tintColor
+    val unselectedTintColor = appearance.unselectedItemTintColor.takeIf { it.isSpecified } ?: UIColor.secondaryLabel
+    val tabModifier = modifier
+        .then(
+            if (appearance.backgroundColor.isSpecified) {
+                Modifier.background(appearance.backgroundColor, Capsule())
+            } else {
+                Modifier
+            },
+        )
+        .then(
+            if (appearance.shadowColor.isSpecified) {
+                Modifier.border(0.5.dp, appearance.shadowColor, Capsule())
+            } else {
+                Modifier
+            },
+        )
+    CompositionLocalProvider(LocalGlassAccent provides selectedTintColor) {
+        LiquidBottomTabs(
+            selectedTabIndex = readSelected,
+            onTabSelected = onTabSelected,
+            backdrop = backdrop,
+            tabsCount = items.size,
+            modifier = tabModifier,
+            accentColor = selectedTintColor,
+        ) {
+            items.forEachIndexed { index, (icon, label) ->
+                val itemTintColor = if (index == selectedIndex) selectedTintColor else unselectedTintColor
+                LiquidBottomTab(onClick = { onTabSelected(index) }, modifier = Modifier.semantics { selected = index == selectedIndex }) {
+                    GlassIcon(icon, itemTintColor, Modifier.size(24.dp))
+                    BasicText(label, style = TextStyle(itemTintColor, 10.sp, FontWeight.Medium))
+                }
             }
         }
     }
@@ -606,27 +689,38 @@ fun UITabBarController(
     onSearchQueryChange: (String) -> Unit = {},
     searchPlaceholder: String = "Search",
     viewController: UIViewController = rememberUIViewController(),
+    appearance: UITabBarAppearance = UITabBarAppearance(),
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val selectedTintColor = appearance.selectedItemTintColor.takeIf { it.isSpecified } ?: tintColor
     val modalBackdrop = rememberLayerBackdrop()
-    CompositionLocalProvider(LocalUIViewController provides viewController) {
+    CompositionLocalProvider(
+        LocalUIViewController provides viewController,
+        LocalGlassAccent provides selectedTintColor,
+    ) {
         Box(modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .layerBackdrop(modalBackdrop)
-            ) {
-                LiquidAdaptiveTabScaffold(
-                    tabs = tabs,
-                    selectedKey = selectedKey,
-                    onSelect = onSelect,
-                    sidebarSections = sidebarSections,
-                    selectedColor = tintColor,
-                    searchQuery = searchQuery,
-                    onSearchQueryChange = onSearchQueryChange,
-                    searchPlaceholder = searchPlaceholder,
-                    content = content,
-                )
+            UIViewControllerTintScope(viewController) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .layerBackdrop(modalBackdrop)
+                ) {
+                    LiquidAdaptiveTabScaffold(
+                        tabs = tabs,
+                        selectedKey = selectedKey,
+                        onSelect = onSelect,
+                        sidebarSections = sidebarSections,
+                        selectedColor = selectedTintColor,
+                        unselectedColor = appearance.unselectedItemTintColor.takeIf { it.isSpecified }
+                            ?: UIColor.secondaryLabel,
+                        tabBarBackgroundColor = appearance.backgroundColor,
+                        tabBarShadowColor = appearance.shadowColor,
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = onSearchQueryChange,
+                        searchPlaceholder = searchPlaceholder,
+                        content = content,
+                    )
+                }
             }
             UIModalHost(viewController = viewController, backdrop = modalBackdrop)
         }

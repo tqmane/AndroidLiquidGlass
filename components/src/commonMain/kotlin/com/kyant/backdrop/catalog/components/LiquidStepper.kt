@@ -63,11 +63,13 @@ fun LiquidStepper(
     isContinuous: Boolean = true,
     decrementIcon: ImageVector = GlassIcons.Minus,
     incrementIcon: ImageVector = GlassIcons.Plus,
+    tintColor: Color = Color.Unspecified,
 ) {
     val isLightTheme = !isGlassDark()
     val wellColor = if (isLightTheme) Color(0xFF767680).copy(alpha = 0.12f) else Color(0xFF767680).copy(alpha = 0.24f)
     val dividerColor = if (isLightTheme) Color(0xFF3C3C43).copy(alpha = 0.18f) else Color(0xFFEBEBF5).copy(alpha = 0.18f)
     val labelColor = GlassColors.label()
+    val iconColor = tintColor.takeIf { it != Color.Unspecified } ?: labelColor
     val currentValue by rememberUpdatedState(value)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
 
@@ -95,7 +97,7 @@ fun LiquidStepper(
             enabled = enabled && (wraps || value - step >= range.first),
             autorepeat = autorepeat,
             isContinuous = isContinuous,
-            labelColor = labelColor,
+            labelColor = iconColor,
             backdrop = backdrop,
             onStep = { from -> next(-step, from) },
             onValueChange = currentOnValueChange,
@@ -108,7 +110,7 @@ fun LiquidStepper(
             enabled = enabled && (wraps || value + step <= range.last),
             autorepeat = autorepeat,
             isContinuous = isContinuous,
-            labelColor = labelColor,
+            labelColor = iconColor,
             backdrop = backdrop,
             onStep = { from -> next(step, from) },
             onValueChange = currentOnValueChange,

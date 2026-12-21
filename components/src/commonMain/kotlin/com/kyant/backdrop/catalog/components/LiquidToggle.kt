@@ -55,10 +55,11 @@ fun LiquidToggle(
     modifier: Modifier = Modifier,
     thumbColor: Color = Color.White,
     enabled: Boolean = true,
+    onTintColor: Color = GlassColors.toggleAccent(),
 ) {
     val glass = LocalLiquidGlassStyle.current
     val isLightTheme = !isGlassDark()
-    val accentColor = GlassColors.toggleAccent()
+    val accentColor = onTintColor
     val trackColor =
         if (isLightTheme) Color(0xFF787878).copy(0.2f)
         else Color(0xFF787880).copy(0.36f)

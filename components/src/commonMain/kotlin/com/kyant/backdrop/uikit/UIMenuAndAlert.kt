@@ -285,6 +285,7 @@ class UIAlertController(
 
     var title: String? by mutableStateOf(title)
     var message: String? by mutableStateOf(message)
+    var tintColor: Color by mutableStateOf(Color.Unspecified)
     var isCancelable: Boolean by mutableStateOf(true)
     var customContent: (@Composable () -> Unit)? by mutableStateOf(null)
 

@@ -1,7 +1,9 @@
 package com.kyant.backdrop.uikit
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
@@ -29,6 +31,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
@@ -44,6 +47,7 @@ import com.kyant.backdrop.catalog.components.LiquidContextMenu
 import com.kyant.backdrop.catalog.components.LiquidContextMenuState
 import com.kyant.backdrop.catalog.components.LiquidGlassPopup
 import com.kyant.backdrop.catalog.components.LiquidGlassStyle
+import com.kyant.backdrop.catalog.components.LocalGlassAccent
 import com.kyant.backdrop.catalog.components.LiquidMenuAnchor
 import com.kyant.backdrop.catalog.components.LiquidMenuIcons
 import com.kyant.backdrop.catalog.components.LiquidSheet
@@ -246,6 +250,47 @@ fun rememberUIViewController(): UIViewController = remember { UIViewController()
 
 val LocalUIViewController = compositionLocalOf { UIViewController.Detached }
 
+@Composable
+internal fun BoxScope.UIViewControllerTintScope(
+    viewController: UIViewController,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val dimsTint = viewController.modalStack.any { entry ->
+        entry.visible.value && when (val modal = entry.modal) {
+            is UIPresentedModal.Alert -> true
+            is UIPresentedModal.Sheet -> !modal.isUndimmed
+            is UIPresentedModal.AnchoredMenu,
+            is UIPresentedModal.ContextMenu,
+            is UIPresentedModal.Popover -> false
+        }
+    }
+    val baseTint = LocalUIViewBaseTint.current ?: LocalGlassAccent.current ?: UIColor.systemBlue
+    val inheritedMode = LocalUIViewTintAdjustmentMode.current
+    val resolvedMode = when (inheritedMode) {
+        UIViewTintAdjustmentMode.Automatic ->
+            if (dimsTint) UIViewTintAdjustmentMode.Dimmed else UIViewTintAdjustmentMode.Normal
+        else -> inheritedMode
+    }
+    val targetTint = if (resolvedMode == UIViewTintAdjustmentMode.Dimmed) {
+        dimTintColor(baseTint)
+    } else {
+        baseTint
+    }
+    val tint = animateColorAsState(
+        targetValue = targetTint,
+        animationSpec = tween(250),
+        label = "UIViewController tint",
+    ).value
+
+    CompositionLocalProvider(
+        LocalGlassAccent provides tint,
+        LocalUIViewBaseTint provides baseTint,
+        LocalUIViewTintAdjustmentMode provides resolvedMode,
+        LocalUIViewAutomaticTintDimmed provides dimsTint,
+        content = { content() },
+    )
+}
+
 /**
  * Receiver scope inside [UIGlassScene] and [UIGlassHost], giving direct access to [viewController], [backdrop], and [BoxScope].
  */
@@ -301,16 +346,18 @@ fun UIGlassScene(
         LocalUIViewController provides viewController,
     ) {
         Box(modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .layerBackdrop(rootBackdrop),
-                content = background,
-            )
-            val scope = remember(this, viewController, rootBackdrop) {
-                UIViewControllerScope(this, viewController, rootBackdrop)
+            UIViewControllerTintScope(viewController) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .layerBackdrop(rootBackdrop),
+                    content = background,
+                )
+                val scope = remember(this, viewController, rootBackdrop) {
+                    UIViewControllerScope(this, viewController, rootBackdrop)
+                }
+                scope.content()
             }
-            scope.content()
             UIModalHost(viewController = viewController, backdrop = rootBackdrop)
         }
     }
@@ -342,25 +389,27 @@ fun UIGlassHost(
         LocalUIViewController provides viewController,
     ) {
         Box(modifier.fillMaxSize()) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .layerBackdrop(pageBackdrop),
-            ) {
+            UIViewControllerTintScope(viewController) {
                 Box(
                     Modifier
                         .matchParentSize()
-                        .layerBackdrop(backgroundBackdrop),
-                    content = background,
-                )
-                CompositionLocalProvider(LocalGlassBackdrop provides backgroundBackdrop) {
-                    pageContent()
+                        .layerBackdrop(pageBackdrop),
+                ) {
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .layerBackdrop(backgroundBackdrop),
+                        content = background,
+                    )
+                    CompositionLocalProvider(LocalGlassBackdrop provides backgroundBackdrop) {
+                        pageContent()
+                    }
                 }
+                val scope = remember(this, viewController, pageBackdrop) {
+                    UIViewControllerScope(this, viewController, pageBackdrop)
+                }
+                scope.overlay()
             }
-            val scope = remember(this, viewController, pageBackdrop) {
-                UIViewControllerScope(this, viewController, pageBackdrop)
-            }
-            scope.overlay()
             UIModalHost(viewController = viewController, backdrop = pageBackdrop)
         }
     }
@@ -373,6 +422,7 @@ internal fun BoxScope.UIModalHost(
 ) {
     val entries = viewController.modalStack.toList()
     val topEntry = entries.lastOrNull()
+    val baseTint = LocalUIViewBaseTint.current ?: LocalGlassAccent.current ?: UIColor.systemBlue
     LaunchedEffect(topEntry?.modal?.id, topEntry?.visible?.value) {
         if (topEntry != null) {
             viewController.settleDismissalIfNeeded(topEntry)
@@ -386,12 +436,21 @@ internal fun BoxScope.UIModalHost(
         val entryLayerBackdrop = rememberLayerBackdrop()
         lowerModalBackdrop = rememberCombinedBackdrop(entryBackdrop, entryLayerBackdrop)
         val visible = entry.visible.value
+        val entryTint = (entry.modal as? UIPresentedModal.Alert)
+            ?.controller
+            ?.tintColor
+            ?.takeIf { it.isSpecified }
+            ?: baseTint
         val coveredByAnotherSheet = entries.drop(index + 1).any {
             it.visible.value && it.modal is UIPresentedModal.Sheet
         }
         val scaleBehindSheet = coveredByAnotherSheet && entry.sheetExpansion.floatValue >= 0.95f
 
         CompositionLocalProvider(
+            LocalGlassAccent provides entryTint,
+            LocalUIViewBaseTint provides baseTint,
+            LocalUIViewTintAdjustmentMode provides UIViewTintAdjustmentMode.Normal,
+            LocalUIViewAutomaticTintDimmed provides false,
             LocalGlassBackdrop provides entryBackdrop,
             LocalUIModalSurface provides true,
         ) {
@@ -419,16 +478,20 @@ internal fun BoxScope.UIModalHost(
                             )
                         }
                         UIAlertController.Style.ActionSheet -> {
-                            LiquidActionSheet(
-                                visible = visible,
-                                onDismissRequest = viewController::dismiss,
-                                backdrop = entryBackdrop,
-                                title = ctrl.title,
-                                message = ctrl.message,
-                                actions = ctrl.resolvedActions(),
-                                anchorBounds = modal.sourceBounds,
-                                cancelable = ctrl.isCancelable,
-                            )
+                            CompositionLocalProvider(
+                                LocalUIUserInterfaceLevel provides UIUserInterfaceLevel.Elevated,
+                            ) {
+                                LiquidActionSheet(
+                                    visible = visible,
+                                    onDismissRequest = viewController::dismiss,
+                                    backdrop = entryBackdrop,
+                                    title = ctrl.title,
+                                    message = ctrl.message,
+                                    actions = ctrl.resolvedActions(),
+                                    anchorBounds = modal.sourceBounds,
+                                    cancelable = ctrl.isCancelable,
+                                )
+                            }
                         }
                     }
                 }
@@ -438,28 +501,32 @@ internal fun BoxScope.UIModalHost(
                         animationSpec = spring(dampingRatio = 0.86f, stiffness = 300f, visibilityThreshold = 0.001f),
                     )
                     CompositionLocalProvider(LocalSheetRecedeProgress provides recedeProgress) {
-                        LiquidSheet(
-                            visible = visible,
-                            onDismissRequest = viewController::dismiss,
-                            backdrop = entryBackdrop,
-                            modifier = Modifier.graphicsLayer {
-                                val scale = 1f - 0.08f * recedeProgress
-                                scaleX = scale
-                                scaleY = scale
-                                translationY = 10.dp.toPx() * recedeProgress
-                                transformOrigin = TransformOrigin(0.5f, 0f)
-                            },
-                            detents = modal.detents,
-                            showGrabber = modal.prefersGrabberVisible,
-                            title = modal.title,
-                            formSheetMaxHeight = modal.formSheetMaxHeight,
-                            allowFormSheet = modal.allowFormSheet,
-                            isUndimmed = modal.isUndimmed,
-                            content = {
-                                SideEffect { entry.sheetExpansion.floatValue = expansion }
-                                CompositionLocalProvider(LocalUISheetScope provides this) { modal.content(this) }
-                            },
-                        )
+                        CompositionLocalProvider(
+                            LocalUIUserInterfaceLevel provides UIUserInterfaceLevel.Elevated,
+                        ) {
+                            LiquidSheet(
+                                visible = visible,
+                                onDismissRequest = viewController::dismiss,
+                                backdrop = entryBackdrop,
+                                modifier = Modifier.graphicsLayer {
+                                    val scale = 1f - 0.08f * recedeProgress
+                                    scaleX = scale
+                                    scaleY = scale
+                                    translationY = 10.dp.toPx() * recedeProgress
+                                    transformOrigin = TransformOrigin(0.5f, 0f)
+                                },
+                                detents = modal.detents,
+                                showGrabber = modal.prefersGrabberVisible,
+                                title = modal.title,
+                                formSheetMaxHeight = modal.formSheetMaxHeight,
+                                allowFormSheet = modal.allowFormSheet,
+                                isUndimmed = modal.isUndimmed,
+                                content = {
+                                    SideEffect { entry.sheetExpansion.floatValue = expansion }
+                                    CompositionLocalProvider(LocalUISheetScope provides this) { modal.content(this) }
+                                },
+                            )
+                        }
                     }
                 }
                 is UIPresentedModal.AnchoredMenu -> {
@@ -488,19 +555,23 @@ internal fun BoxScope.UIModalHost(
                     )
                 }
                 is UIPresentedModal.Popover -> {
-                    LiquidGlassPopup(
-                        visible = visible,
-                        onDismissRequest = viewController::dismiss,
-                        backdrop = entryBackdrop,
-                        alignment = modal.alignment,
-                        modifier = Modifier.width(modal.width),
-                        offset = modal.offset,
-                        transformOrigin = modal.transformOrigin,
-                        dim = false,
-                        paneTitle = "Popover",
+                    CompositionLocalProvider(
+                        LocalUIUserInterfaceLevel provides UIUserInterfaceLevel.Elevated,
                     ) {
-                        Box(Modifier.padding(16.dp)) {
-                            this@LiquidGlassPopup.apply { modal.content(this) }
+                        LiquidGlassPopup(
+                            visible = visible,
+                            onDismissRequest = viewController::dismiss,
+                            backdrop = entryBackdrop,
+                            alignment = modal.alignment,
+                            modifier = Modifier.width(modal.width),
+                            offset = modal.offset,
+                            transformOrigin = modal.transformOrigin,
+                            dim = false,
+                            paneTitle = "Popover",
+                        ) {
+                            Box(Modifier.padding(16.dp)) {
+                                this@LiquidGlassPopup.apply { modal.content(this) }
+                            }
                         }
                     }
                 }

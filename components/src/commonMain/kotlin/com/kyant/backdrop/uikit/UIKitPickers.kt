@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -36,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.isUnspecified
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -56,6 +58,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import com.kyant.backdrop.catalog.components.GlassColors
 import com.kyant.backdrop.catalog.components.GlassIcon
 import com.kyant.backdrop.catalog.components.GlassIcons
+import com.kyant.backdrop.catalog.components.LocalGlassAccent
 import com.kyant.shapes.RoundedRectangle
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
@@ -121,6 +124,7 @@ fun UIDatePicker(
     maximumDate: UIDate? = null,
     enabled: Boolean = true,
     firstWeekday: Int = 1,
+    tintColor: Color = Color.Unspecified,
 ) {
     val style = if (preferredDatePickerStyle == UIDatePickerStyle.Automatic) {
         UIDatePickerStyle.Compact
@@ -129,50 +133,54 @@ fun UIDatePicker(
     }
     val interval = minuteInterval.coerceIn(1, 60)
 
-    when {
-        datePickerMode == UIDatePickerMode.CountDownTimer || style == UIDatePickerStyle.Wheels -> {
-            when (datePickerMode) {
-                UIDatePickerMode.Time -> TimeWheels(date, onDateChange, interval, modifier, enabled)
-                UIDatePickerMode.Date -> DateWheels(date, onDateChange, modifier, enabled)
-                UIDatePickerMode.DateAndTime -> DateAndTimeWheels(date, onDateChange, interval, modifier, enabled)
-                UIDatePickerMode.CountDownTimer -> CountdownWheels(
-                    durationSeconds = date.hour * 3600 + date.minute * 60,
-                    onDurationChange = { seconds ->
-                        onDateChange(date.copy(hour = seconds / 3600, minute = seconds % 3600 / 60))
-                    },
-                    minuteInterval = interval,
+    CompositionLocalProvider(
+        LocalGlassAccent provides (tintColor.takeIf { it.isSpecified } ?: LocalGlassAccent.current),
+    ) {
+        when {
+            datePickerMode == UIDatePickerMode.CountDownTimer || style == UIDatePickerStyle.Wheels -> {
+                when (datePickerMode) {
+                    UIDatePickerMode.Time -> TimeWheels(date, onDateChange, interval, modifier, enabled)
+                    UIDatePickerMode.Date -> DateWheels(date, onDateChange, modifier, enabled)
+                    UIDatePickerMode.DateAndTime -> DateAndTimeWheels(date, onDateChange, interval, modifier, enabled)
+                    UIDatePickerMode.CountDownTimer -> CountdownWheels(
+                        durationSeconds = date.hour * 3600 + date.minute * 60,
+                        onDurationChange = { seconds ->
+                            onDateChange(date.copy(hour = seconds / 3600, minute = seconds % 3600 / 60))
+                        },
+                        minuteInterval = interval,
+                        modifier = modifier,
+                        enabled = enabled,
+                    )
+                }
+            }
+
+            style == UIDatePickerStyle.Inline && datePickerMode != UIDatePickerMode.Time -> {
+                InlineDatePicker(
+                    date = date,
+                    onDateChange = onDateChange,
                     modifier = modifier,
+                    dateAndTime = datePickerMode == UIDatePickerMode.DateAndTime,
+                    minuteInterval = interval,
+                    minimumDate = minimumDate,
+                    maximumDate = maximumDate,
                     enabled = enabled,
+                    firstWeekday = firstWeekday,
                 )
             }
-        }
 
-        style == UIDatePickerStyle.Inline && datePickerMode != UIDatePickerMode.Time -> {
-            InlineDatePicker(
-                date = date,
-                onDateChange = onDateChange,
-                modifier = modifier,
-                dateAndTime = datePickerMode == UIDatePickerMode.DateAndTime,
-                minuteInterval = interval,
-                minimumDate = minimumDate,
-                maximumDate = maximumDate,
-                enabled = enabled,
-                firstWeekday = firstWeekday,
-            )
-        }
-
-        else -> {
-            CompactDatePicker(
-                date = date,
-                onDateChange = onDateChange,
-                modifier = modifier,
-                mode = datePickerMode,
-                minuteInterval = interval,
-                minimumDate = minimumDate,
-                maximumDate = maximumDate,
-                enabled = enabled,
-                firstWeekday = firstWeekday,
-            )
+            else -> {
+                CompactDatePicker(
+                    date = date,
+                    onDateChange = onDateChange,
+                    modifier = modifier,
+                    mode = datePickerMode,
+                    minuteInterval = interval,
+                    minimumDate = minimumDate,
+                    maximumDate = maximumDate,
+                    enabled = enabled,
+                    firstWeekday = firstWeekday,
+                )
+            }
         }
     }
 }
@@ -183,13 +191,18 @@ fun UIDatePicker(
     onCountDownDurationChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     minuteInterval: Int = 1,
+    tintColor: Color = Color.Unspecified,
 ) {
-    CountdownWheels(
-        durationSeconds = countDownDuration,
-        onDurationChange = onCountDownDurationChange,
-        minuteInterval = minuteInterval.coerceIn(1, 60),
-        modifier = modifier,
-    )
+    CompositionLocalProvider(
+        LocalGlassAccent provides (tintColor.takeIf { it.isSpecified } ?: LocalGlassAccent.current),
+    ) {
+        CountdownWheels(
+            durationSeconds = countDownDuration,
+            onDurationChange = onCountDownDurationChange,
+            minuteInterval = minuteInterval.coerceIn(1, 60),
+            modifier = modifier,
+        )
+    }
 }
 
 @Composable
@@ -199,15 +212,20 @@ fun UIPickerView(
     onSelectRow: (component: Int, row: Int) -> Unit,
     modifier: Modifier = Modifier,
     componentWidths: List<Dp>? = null,
+    tintColor: Color = Color.Unspecified,
 ) {
-    MultiWheelPicker(
-        components = components,
-        selectedRows = selectedRows,
-        onSelectRow = onSelectRow,
-        modifier = modifier,
-        componentWidths = componentWidths,
-        loopingComponents = emptySet(),
-    )
+    CompositionLocalProvider(
+        LocalGlassAccent provides (tintColor.takeIf { it.isSpecified } ?: LocalGlassAccent.current),
+    ) {
+        MultiWheelPicker(
+            components = components,
+            selectedRows = selectedRows,
+            onSelectRow = onSelectRow,
+            modifier = modifier,
+            componentWidths = componentWidths,
+            loopingComponents = emptySet(),
+        )
+    }
 }
 
 @Composable

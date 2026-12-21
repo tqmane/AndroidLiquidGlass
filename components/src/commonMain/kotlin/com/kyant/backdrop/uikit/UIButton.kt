@@ -111,6 +111,10 @@ data class UIButtonConfiguration(
     val titleAlignment: TitleAlignment = TitleAlignment.Automatic,
     val indicator: Indicator = Indicator.Automatic,
     val role: Role = Role.Normal,
+    val backgroundColor: Color = Color.Unspecified,
+    val backgroundStrokeColor: Color = Color.Unspecified,
+    val backgroundStrokeWidth: Dp = 0.dp,
+    val imageColor: Color = Color.Unspecified,
 ) {
     enum class Material {
         Glass,
@@ -435,10 +439,13 @@ fun UIButton(
             configuration.indicator
         },
         baseBackgroundColor = when {
-            isSelected != null -> configuration.baseBackgroundColor.takeIf { it.isSpecified } ?: accent
+            isSelected != null -> configuration.baseBackgroundColor.takeIf { it.isSpecified }
+                ?: configuration.backgroundColor.takeIf { it.isSpecified }
+                ?: accent
             configuration.role == UIButtonConfiguration.Role.Destructive &&
                 isProminentMaterial &&
-                !configuration.baseBackgroundColor.isSpecified -> destructiveColor
+                !configuration.baseBackgroundColor.isSpecified &&
+                !configuration.backgroundColor.isSpecified -> destructiveColor
             else -> configuration.baseBackgroundColor
         },
         baseForegroundColor = when {
@@ -456,6 +463,7 @@ fun UIButton(
         (renderedConfiguration.image != null || renderedConfiguration.showsActivityIndicator)
 
     val resolvedTint = when {
+        renderedConfiguration.backgroundColor.isSpecified -> renderedConfiguration.backgroundColor
         renderedConfiguration.baseBackgroundColor.isSpecified -> renderedConfiguration.baseBackgroundColor
         renderedConfiguration.isProminent -> accent
         else -> Color.Unspecified
@@ -469,6 +477,19 @@ fun UIButton(
             if (renderedConfiguration.baseBackgroundColor.isSpecified) renderedConfiguration.baseBackgroundColor else accent
         }
         else -> GlassColors.label()
+    }
+    val resolvedImageColor = renderedConfiguration.imageColor.takeIf { it.isSpecified } ?: resolvedForeground
+    val strokeModifier = if (
+        renderedConfiguration.backgroundStrokeColor.isSpecified &&
+        renderedConfiguration.backgroundStrokeWidth > 0.dp
+    ) {
+        Modifier.border(
+            renderedConfiguration.backgroundStrokeWidth,
+            renderedConfiguration.backgroundStrokeColor,
+            renderedConfiguration.resolvedShape(),
+        )
+    } else {
+        Modifier
     }
 
     val sizeSpec = renderedConfiguration.buttonSize
@@ -557,6 +578,7 @@ fun UIButton(
                         drawGlassFill(Color.Unspecified, resolvedTint, isLight, opacityScale)
                     },
                 )
+                .then(strokeModifier)
                 .semantics {
                     role = Role.Button
                     (renderedConfiguration.title ?: contentDescription)?.let { this.contentDescription = it }
@@ -605,26 +627,37 @@ fun UIButton(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            UIButtonInnerContent(renderedConfiguration, resolvedForeground)
+            UIButtonInnerContent(renderedConfiguration, resolvedForeground, resolvedImageColor)
         }
     } else {
         val interaction = remember { MutableInteractionSource() }
         val pressed by interaction.collectIsPressedAsState()
         val press by animateFloatAsState(if (pressed) 1f else 0f, spring(0.7f, 600f))
         val fill = when (renderedConfiguration.material) {
-            UIButtonConfiguration.Material.Plain -> Color.Transparent
-            UIButtonConfiguration.Material.Gray -> GlassColors.fill()
+            UIButtonConfiguration.Material.Plain ->
+                renderedConfiguration.backgroundColor.takeIf { it.isSpecified } ?: Color.Transparent
+            UIButtonConfiguration.Material.Gray ->
+                renderedConfiguration.backgroundColor.takeIf { it.isSpecified } ?: GlassColors.fill()
             UIButtonConfiguration.Material.Tinted,
             UIButtonConfiguration.Material.BorderedTinted -> {
-                val base = if (renderedConfiguration.baseBackgroundColor.isSpecified) renderedConfiguration.baseBackgroundColor else accent
+                val base = when {
+                    renderedConfiguration.backgroundColor.isSpecified -> renderedConfiguration.backgroundColor
+                    renderedConfiguration.baseBackgroundColor.isSpecified -> renderedConfiguration.baseBackgroundColor
+                    else -> accent
+                }
                 base.copy(alpha = 0.16f)
             }
-            UIButtonConfiguration.Material.Bordered -> GlassColors.fill()
+            UIButtonConfiguration.Material.Bordered ->
+                renderedConfiguration.backgroundColor.takeIf { it.isSpecified } ?: GlassColors.fill()
             UIButtonConfiguration.Material.Filled,
             UIButtonConfiguration.Material.BorderedProminent -> {
-                if (renderedConfiguration.baseBackgroundColor.isSpecified) renderedConfiguration.baseBackgroundColor else accent
+                when {
+                    renderedConfiguration.backgroundColor.isSpecified -> renderedConfiguration.backgroundColor
+                    renderedConfiguration.baseBackgroundColor.isSpecified -> renderedConfiguration.baseBackgroundColor
+                    else -> accent
+                }
             }
-            else -> Color.Transparent
+            else -> renderedConfiguration.backgroundColor.takeIf { it.isSpecified } ?: Color.Transparent
         }
 
         Box(
@@ -642,6 +675,7 @@ fun UIButton(
                 )
                 .clip(shape)
                 .background(fill)
+                .then(strokeModifier)
                 .clickable(
                     interactionSource = interaction,
                     indication = null,
@@ -652,7 +686,7 @@ fun UIButton(
                 .then(if (!isIconOnly) Modifier.padding(insets) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
-            UIButtonInnerContent(renderedConfiguration, resolvedForeground)
+            UIButtonInnerContent(renderedConfiguration, resolvedForeground, resolvedImageColor)
         }
     }
 }
@@ -766,6 +800,7 @@ fun UISystemButton(
 private fun UIButtonInnerContent(
     configuration: UIButtonConfiguration,
     foreground: Color,
+    imageColor: Color = foreground,
 ) {
     val sizeSpec = configuration.buttonSize
     val leadingOrTopSlot: (@Composable () -> Unit)? = when {
@@ -781,7 +816,7 @@ private fun UIButtonInnerContent(
             {
                 GlassIcon(
                     icon = configuration.image,
-                    color = foreground,
+                    color = imageColor,
                     modifier = Modifier.size(sizeSpec.iconSize),
                 )
             }
